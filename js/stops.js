@@ -30,7 +30,8 @@ export function searchStops(query) {
 }
 
 export function getStopById(id) {
-  return stopsCache.find(s => s.id === id) || null;
+  const n = Number(id);
+  return stopsCache.find(s => s.id === id || s.id === n || String(s.id) === String(id)) || null;
 }
 
 export function haversineKm(lat1, lon1, lat2, lon2) {
@@ -42,6 +43,22 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
     Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
     Math.sin(dLon / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** Fermata più vicina a un punto GPS (metri) */
+export function nearestStop(lat, lng) {
+  if (!stopsCache.length || lat == null || lng == null) return null;
+  let best = null;
+  let minM = Infinity;
+  for (const s of stopsCache) {
+    const dKm = haversineKm(lat, lng, s.lat, s.lng);
+    const dM = dKm * 1000;
+    if (dM < minM) {
+      minM = dM;
+      best = s;
+    }
+  }
+  return best ? { stop: best, distanceM: Math.round(minM) } : null;
 }
 
 export function nearestBus(stop, buses) {
@@ -58,8 +75,9 @@ export function nearestBus(stop, buses) {
   return best ? { bus: best, distanceKm: minD } : null;
 }
 
-export function estimateEtaMinutes(distanceKm, speedKmh = 18) {
+/** ETA in minuti: usa velocità bus se affidabile, altrimenti media */
+export function estimateEtaMinutes(distanceKm, speedKmh) {
   if (distanceKm == null || distanceKm < 0) return null;
-  if (speedKmh <= 0) speedKmh = 18;
-  return Math.max(1, Math.round((distanceKm / speedKmh) * 60));
+  let v = (speedKmh != null && speedKmh > 3) ? speedKmh : 18;
+  return Math.max(1, Math.round((distanceKm / v) * 60));
 }

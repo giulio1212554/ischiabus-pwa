@@ -4,10 +4,9 @@
 
 import { STORAGE_KEYS, LINEA } from './config.js';
 import { saveConsenso } from './supabase.js';
-import { loadStops, searchStops, getStopById } from './stops.js';
-import { initMap, renderStops, selectStop, startBusRefresh, recenter, showUserPosition } from './map.js';
+import { loadStops, searchStops, getStopById, nearestStop, nearestBus, estimateEtaMinutes, haversineKm } from './stops.js';
+import { initMap, renderStops, selectStop, startBusRefresh, recenter, showUserPosition, getSelectedStopId, refreshBuses } from './map.js';
 import { startTracking, stopTracking, isCurrentlyTracking, getElapsedSeconds, on as onTracking } from './tracking.js';
-import { requestNotificationPermission, checkProximity, getNotifyDistances } from './notifications.js';
 
 function getAnonId() {
   let id = localStorage.getItem(STORAGE_KEYS.ANON_ID);
@@ -37,9 +36,7 @@ function showScreen(name) {
   if (nav) nav.classList.add('active');
 
   if (name === 'map') {
-    setTimeout(() => {
-      window.dispatchEvent(new Event('resize'));
-    }, 50);
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
   }
 }
 
@@ -68,6 +65,8 @@ function initConsent() {
 }
 
 let mapReady = false;
+let sheetRefreshTimer = null;
+
 async function bootMap() {
   if (mapReady) return;
   mapReady = true;
@@ -75,6 +74,27 @@ async function bootMap() {
   await loadStops();
   renderStops();
   startBusRefresh();
+  // GPS utente → fermata più vicina
+  locateNearestStop();
+}
+
+function locateNearestStop() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      showUserPosition(latitude, longitude);
+      const near = nearestStop(latitude, longitude);
+      if (near) {
+        selectStop(near.stop.id);
+        openStopDetail(near.stop, near.distanceM);
+        const input = document.getElementById('search-input');
+        if (input) input.value = near.stop.nome || '';
+      }
+    },
+    () => {},
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+  );
 }
 
 function initSearch() {
@@ -103,7 +123,7 @@ function initSearch() {
   results.addEventListener('click', (e) => {
     const item = e.target.closest('.search-item');
     if (!item?.dataset.id) return;
-    const stop = getStopById(Number(item.dataset.id) || item.dataset.id);
+    const stop = getStopById(item.dataset.id);
     if (stop) {
       selectStop(stop.id);
       input.value = stop.nome;
@@ -117,16 +137,83 @@ function initSearch() {
   });
 }
 
-function openStopDetail(stop) {
+function openStopDetail(stop, userDistanceM) {
   const sheet = document.getElementById('stop-sheet');
   if (!sheet) return;
   document.getElementById('sheet-stop-name').textContent = stop.nome || 'Fermata';
+
+  // meta: distanza utente se nota
+  let meta = document.getElementById('sheet-meta');
+  if (!meta) {
+    meta = document.createElement('div');
+    meta.id = 'sheet-meta';
+    meta.className = 'meta';
+    const h2 = document.getElementById('sheet-stop-name');
+    h2?.insertAdjacentElement('afterend', meta);
+  }
+  meta.textContent = userDistanceM != null
+    ? `Linea ${LINEA} · a ${userDistanceM} m da te`
+    : `Linea ${LINEA}`;
+
+  // live bus info
+  let live = document.getElementById('sheet-live');
+  if (!live) {
+    live = document.createElement('div');
+    live.id = 'sheet-live';
+    live.className = 'meta';
+    meta.insertAdjacentElement('afterend', live);
+  }
+  live.textContent = 'Aggiornamento…';
+
   sheet.classList.add('open');
-  sheet.dataset.stopId = stop.id;
+  sheet.dataset.stopId = String(stop.id);
+
+  // Aggiorna ogni 1 secondo mentre il sheet è aperto
+  if (sheetRefreshTimer) clearInterval(sheetRefreshTimer);
+  const tick = async () => {
+    if (!sheet.classList.contains('open')) {
+      clearInterval(sheetRefreshTimer);
+      sheetRefreshTimer = null;
+      return;
+    }
+    try {
+      await refreshBuses();
+      // refreshBuses aggiorna i popup; leggiamo di nuovo nearest
+      const { fetchPosizioniBus } = await import('./supabase.js');
+      const { POSITION_MAX_AGE_SEC } = await import('./config.js');
+      const positions = await fetchPosizioniBus(LINEA, POSITION_MAX_AGE_SEC);
+      const n = nearestBus(stop, positions);
+      if (!n) {
+        live.textContent = 'Nessun bus tracciato al momento';
+      } else {
+        const m = Math.round(n.distanceKm * 1000);
+        const speed = n.bus.velocita;
+        const eta = estimateEtaMinutes(n.distanceKm, speed);
+        const ageSec = Math.round((Date.now() - new Date(n.bus.updated_at).getTime()) / 1000);
+        live.textContent = `Bus a ${m} m` +
+          (eta != null ? ` · ~${eta} min` : '') +
+          (speed > 0 ? ` · ${speed} km/h` : '') +
+          ` · GPS ${ageSec}s fa`;
+      }
+    } catch (_) {
+      live.textContent = 'Nessun bus tracciato al momento';
+    }
+  };
+  tick();
+  sheetRefreshTimer = setInterval(tick, 1000);
 }
 
 document.getElementById('sheet-close')?.addEventListener('click', () => {
   document.getElementById('stop-sheet')?.classList.remove('open');
+  if (sheetRefreshTimer) {
+    clearInterval(sheetRefreshTimer);
+    sheetRefreshTimer = null;
+  }
+});
+
+// click fermata sulla mappa
+window.addEventListener('stop-selected', (e) => {
+  if (e.detail) openStopDetail(e.detail);
 });
 
 function initTrackingUI() {
@@ -181,6 +268,14 @@ function initTrackingUI() {
 
   onTracking('onPosition', (coords) => {
     showUserPosition(coords.latitude, coords.longitude);
+    const near = nearestStop(coords.latitude, coords.longitude);
+    if (near) {
+      // aggiorna hint sulla schermata tracking se presente
+      const hint = document.querySelector('#track-active .hint');
+      if (hint) {
+        hint.textContent = `Fermata più vicina: ${near.stop.nome} (${near.distanceM} m). Posizione anonima.`;
+      }
+    }
   });
 }
 
@@ -207,8 +302,6 @@ function initNav() {
       if (screen === 'map' && !mapReady) bootMap();
     });
   });
-
-  document.getElementById('btn-recenter')?.addEventListener('click', recenter);
 }
 
 function registerSW() {
