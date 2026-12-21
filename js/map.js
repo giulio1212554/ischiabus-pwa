@@ -15,10 +15,10 @@ let busMarkers = new Map();
 let refreshTimer = null;
 let selectedStopId = null;
 
-// Isola d'Ischia intera (include Panza / Forio ovest)
+// Bounding box isola (ampio, include tutta Ischia)
 const ISCHIA_BOUNDS = L.latLngBounds(
-  [40.685, 13.790],  // sud-ovest
-  [40.770, 13.970]   // nord-est
+  [40.690, 13.850],
+  [40.760, 13.960]
 );
 
 const STOP_ICON = L.divIcon({
@@ -48,25 +48,20 @@ export function initMap(containerId = 'map') {
   map = L.map(containerId, {
     zoomControl: false,
     attributionControl: false,
-    maxBounds: ISCHIA_BOUNDS,
-    maxBoundsViscosity: 0.8,
+    maxBounds: ISCHIA_BOUNDS.pad(0.15),
+    maxBoundsViscosity: 0.6,
     minZoom: 11
   }).setView(MAP_CENTER, 12);
 
   L.tileLayer(
     'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    {
-      maxZoom: 16,
-      attribution: ''
-    }
+    { maxZoom: 16, attribution: '' }
   ).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
   stopLayer = L.layerGroup().addTo(map);
   busLayer = L.layerGroup().addTo(map);
-
-  map.fitBounds(ISCHIA_BOUNDS, { padding: [16, 16] });
 
   return map;
 }
@@ -77,7 +72,10 @@ export function renderStops() {
   stopMarkers.clear();
 
   const stops = getStops();
+  const latlngs = [];
+
   stops.forEach(stop => {
+    if (stop.lat == null || stop.lng == null) return;
     const isSelected = selectedStopId === stop.id;
     const marker = L.marker([stop.lat, stop.lng], {
       icon: isSelected ? STOP_ICON_SELECTED : STOP_ICON
@@ -91,7 +89,16 @@ export function renderStops() {
 
     marker.addTo(stopLayer);
     stopMarkers.set(stop.id, marker);
+    latlngs.push([stop.lat, stop.lng]);
   });
+
+  // Centra la mappa sulle fermate reali
+  if (latlngs.length > 0) {
+    const bounds = L.latLngBounds(latlngs);
+    map.fitBounds(bounds.pad(0.12));
+  } else {
+    map.fitBounds(ISCHIA_BOUNDS);
+  }
 }
 
 export function selectStop(stopId) {
@@ -204,7 +211,13 @@ export function showUserPosition(lat, lng) {
 }
 
 export function recenter() {
-  if (map) map.fitBounds(ISCHIA_BOUNDS, { padding: [16, 16], animate: true });
+  const stops = getStops();
+  if (map && stops.length) {
+    const bounds = L.latLngBounds(stops.map(s => [s.lat, s.lng]));
+    map.fitBounds(bounds.pad(0.12), { animate: true });
+  } else if (map) {
+    map.fitBounds(ISCHIA_BOUNDS, { animate: true });
+  }
 }
 
 export function getMap() {
