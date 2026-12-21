@@ -1,23 +1,11 @@
 // ============================================================
 // IschiaBus – Configurazione
 // ============================================================
-// Su Vercel puoi impostare le Environment Variables:
-//   SUPABASE_URL
-//   SUPABASE_ANON_KEY
-//
-// ATTENZIONE: le env vars di Vercel NON vengono iniettate
-// automaticamente nel JS client senza un build step.
-//
-// Opzioni:
-// 1) (Consigliata per ora) Inserisci i valori qui sotto
-// 2) Oppure crea un file /env.js generato al deploy che fa:
-//      window.__ISCHIABUS_ENV__ = { SUPABASE_URL: '...', SUPABASE_ANON_KEY: '...' }
-// ============================================================
 
 const env = (typeof window !== 'undefined' && window.__ISCHIABUS_ENV__) || {};
 
-export const SUPABASE_URL = env.SUPABASE_URL || 'INCOLLA_QUI_PROJECT_URL';
-export const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || 'INCOLLA_QUI_ANON_KEY';
+export const SUPABASE_URL = env.SUPABASE_URL || 'https://ekqrzearxxeptwjjewwu.supabase.co';
+export const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVrcXJ6ZWFyeHhlcHR3ampld3d1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4MjIxMTAsImV4cCI6MjExMzM5ODExMH0.bYLB4ny8ObMMDezdEk3JYORzmL0YK65rQh53mRwKTD4';
 
 // Linea attiva
 export const LINEA = '198';
@@ -27,10 +15,10 @@ export const MAP_CENTER = [40.7425, 13.9475];
 export const MAP_ZOOM = 13;
 
 // Intervalli
-export const POSITION_UPDATE_MS = 10000;   // 10 secondi
+export const POSITION_UPDATE_MS = 10000;
 export const BUS_REFRESH_MS = 10000;
-export const MAX_TRACK_DURATION_MS = 2 * 60 * 60 * 1000; // 2 ore
-export const POSITION_MAX_AGE_SEC = 120;       // posizioni più vecchie di 2 min non mostrate
+export const MAX_TRACK_DURATION_MS = 2 * 60 * 60 * 1000;
+export const POSITION_MAX_AGE_SEC = 120;
 
 // Velocità media stimata (km/h) per ETA grezzo
 export const AVG_SPEED_KMH = 18;
