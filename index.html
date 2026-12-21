@@ -21,7 +21,6 @@
 <body>
   <div id="app">
 
-    <!-- CONSENSO (solo prima volta) -->
     <div id="screen-consent" class="screen">
       <div class="consent-card">
         <div class="brand-mark">🌊</div>
@@ -37,7 +36,6 @@
       </div>
     </div>
 
-    <!-- MAPPA -->
     <div id="screen-map" class="screen">
       <div id="map"></div>
 
@@ -55,9 +53,29 @@
 
       <div id="stop-sheet" class="sheet">
         <div class="sheet-handle"></div>
+        <div class="sheet-hero">
+          <img id="sheet-hero-img" alt="Mappa fermata" />
+          <div class="sheet-hero-fade"></div>
+          <div class="sheet-hero-actions">
+            <a id="sheet-link-maps" class="chip" target="_blank" rel="noopener">Maps</a>
+            <a id="sheet-link-street" class="chip" target="_blank" rel="noopener">Street View</a>
+          </div>
+        </div>
         <h2 id="sheet-stop-name">Fermata</h2>
         <div id="sheet-meta" class="meta">Linea 198</div>
         <div id="sheet-live" class="meta live">—</div>
+
+        <div class="sheet-section">
+          <h3>Orari teorici EAV</h3>
+          <div id="sheet-schedule" class="schedule-row">—</div>
+          <a id="sheet-eav-link" class="tiny-link" href="https://www.eavsrl.it/" target="_blank" rel="noopener">Fonte orari · eavsrl.it</a>
+        </div>
+
+        <div class="sheet-section">
+          <h3>Cosa fare qui vicino</h3>
+          <ul id="sheet-nearby" class="nearby-list"></ul>
+        </div>
+
         <button id="btn-notify-stop" class="btn btn-primary">Avvisami quando arriva</button>
         <button id="sheet-close" class="btn btn-ghost">Chiudi</button>
       </div>
@@ -69,33 +87,25 @@
       </nav>
     </div>
 
-    <!-- TRACCIA -->
     <div id="screen-track" class="screen">
       <div class="track-card">
-        <!-- Senza login -->
         <div id="track-login-gate" class="hidden">
           <div class="track-hero">🔒</div>
           <h2>Accedi per aiutare</h2>
-          <p class="hint">
-            Senza accesso puoi solo guardare la mappa.
-            Per tracciare il bus e aiutare gli altri serve registrarti o accedere.
-          </p>
+          <p class="hint">Senza accesso puoi solo guardare la mappa. Per tracciare serve registrarti o accedere.</p>
           <button id="btn-go-login" class="btn btn-primary">Vai ad Accedi / Registrati</button>
         </div>
-
-        <!-- Con login, non ancora in traccia -->
         <div id="track-idle">
           <div class="track-hero">🚌</div>
           <h2>Sei salito sulla 198?</h2>
-          <p class="hint">Condividi la posizione solo mentre sei a bordo. Resta anonima sugli altri dispositivi.</p>
+          <p class="hint">Condividi la posizione solo mentre sei a bordo.</p>
           <button id="btn-start-track" class="btn btn-primary">Sì, sono sulla 198</button>
         </div>
-
         <div id="track-active" class="hidden">
           <div class="pulse"></div>
           <h2>Tracciamento attivo</h2>
           <div id="track-timer" class="timer">00:00</div>
-          <p class="hint">Stai aiutando chi aspetta il bus. Puoi fermare quando scendi.</p>
+          <p class="hint">Stai aiutando chi aspetta il bus.</p>
           <button id="btn-stop-track" class="btn btn-danger">Ho finito – sono sceso</button>
         </div>
       </div>
@@ -106,12 +116,10 @@
       </nav>
     </div>
 
-    <!-- IMPOSTAZIONI -->
     <div id="screen-settings" class="screen">
       <div class="settings-inner">
         <p class="eyebrow">IschiaBus</p>
         <h1>Impostazioni</h1>
-
         <div class="setting-card">
           <div class="setting-row">
             <div>
@@ -124,14 +132,9 @@
             </label>
           </div>
         </div>
-
         <div class="setting-card" id="account-card">
           <h3>Account</h3>
-          <p class="desc" style="margin-bottom:12px">
-            Serve per <strong>aiutare</strong> (tracciare il bus).
-            La mappa e le fermate funzionano anche senza.
-          </p>
-
+          <p class="desc" style="margin-bottom:12px">Serve per <strong>aiutare</strong>. La mappa funziona anche senza.</p>
           <div id="account-logged" class="hidden">
             <div class="setting-row" style="border:none;padding:0">
               <div>
@@ -141,36 +144,28 @@
               <button id="btn-logout" type="button" class="btn btn-ghost btn-sm">Esci</button>
             </div>
           </div>
-
           <div id="account-guest">
             <div class="auth-tabs">
               <button type="button" class="auth-tab active" data-mode="login">Accedi</button>
               <button type="button" class="auth-tab" data-mode="register">Registrati</button>
             </div>
             <form id="auth-form" autocomplete="on">
-              <label class="field">
-                <span>Email</span>
-                <input id="auth-email" type="email" required placeholder="la-tua@email.it" autocomplete="email" />
-              </label>
-              <label class="field">
-                <span>Password</span>
-                <input id="auth-password" type="password" required minlength="6" placeholder="min. 6 caratteri" autocomplete="current-password" />
-              </label>
+              <label class="field"><span>Email</span>
+                <input id="auth-email" type="email" required placeholder="la-tua@email.it" autocomplete="email" /></label>
+              <label class="field"><span>Password</span>
+                <input id="auth-password" type="password" required minlength="6" placeholder="min. 6 caratteri" autocomplete="current-password" /></label>
               <p id="auth-error" class="auth-error hidden"></p>
               <p id="auth-ok" class="auth-ok hidden"></p>
               <button id="auth-submit" type="submit" class="btn btn-primary">Accedi</button>
             </form>
           </div>
         </div>
-
         <div class="info-box">
           <strong>Regole</strong><br>
           • Mappa e fermate: libere<br>
-          • Aiutare / tracciare: solo dopo accesso + consenso<br>
-          • In uscita dall’account il tracciamento si interrompe
+          • Aiutare / tracciare: solo dopo accesso + consenso
         </div>
       </div>
-
       <nav class="bottom-nav" style="position:fixed">
         <button class="nav-btn" data-screen="map"><span class="icon">🗺️</span>Mappa</button>
         <button class="nav-btn" data-screen="track"><span class="icon">🚌</span>Traccia</button>
