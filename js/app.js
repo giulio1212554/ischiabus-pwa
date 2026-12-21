@@ -42,6 +42,7 @@ function showScreen(name) {
     setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
   }
   if (name === 'settings') updateAccountUI();
+  if (name === 'track') updateTrackGate();
 }
 
 function updateAccountUI() {
@@ -58,8 +59,32 @@ function updateAccountUI() {
   }
 }
 
+/** UI traccia: senza login non si può aiutare */
+function updateTrackGate() {
+  const idle = document.getElementById('track-idle');
+  const active = document.getElementById('track-active');
+  const gate = document.getElementById('track-login-gate');
+  const tracking = isCurrentlyTracking();
+
+  if (tracking && currentUser) {
+    idle?.classList.add('hidden');
+    gate?.classList.add('hidden');
+    active?.classList.remove('hidden');
+    return;
+  }
+
+  active?.classList.add('hidden');
+
+  if (!currentUser) {
+    idle?.classList.add('hidden');
+    gate?.classList.remove('hidden');
+  } else {
+    gate?.classList.add('hidden');
+    idle?.classList.remove('hidden');
+  }
+}
+
 async function bootstrap() {
-  // Session opzionale in background
   try {
     const session = await getSession();
     if (session?.user) currentUser = session.user;
@@ -130,8 +155,9 @@ function initAuthUI() {
         const data = await signUp(email, password);
         if (data.session?.user) {
           currentUser = data.session.user;
-          setAuthOk('Account creato.');
+          setAuthOk('Account creato. Ora puoi aiutare dalla scheda Traccia.');
           updateAccountUI();
+          updateTrackGate();
         } else if (data.user) {
           setAuthOk('Account creato. Se richiesto, conferma l’email poi accedi.');
           authMode = 'login';
@@ -144,8 +170,9 @@ function initAuthUI() {
       } else {
         const data = await signIn(email, password);
         currentUser = data.user;
-        setAuthOk('Accesso effettuato.');
+        setAuthOk('Accesso effettuato. Puoi aiutare dalla scheda Traccia.');
         updateAccountUI();
+        updateTrackGate();
       }
     } catch (err) {
       const msg = err?.message || 'Errore';
@@ -162,9 +189,17 @@ function initAuthUI() {
   });
 
   document.getElementById('btn-logout')?.addEventListener('click', async () => {
-    try { await signOut(); } catch (_) {}
+    try {
+      if (isCurrentlyTracking()) await stopTracking(ANON_ID, 'logout');
+      await signOut();
+    } catch (_) {}
     currentUser = null;
     updateAccountUI();
+    updateTrackGate();
+  });
+
+  document.getElementById('btn-go-login')?.addEventListener('click', () => {
+    showScreen('settings');
   });
 }
 
@@ -329,9 +364,15 @@ function initTrackingUI() {
   let timerInterval = null;
 
   btnStart?.addEventListener('click', async () => {
+    if (!currentUser) {
+      updateTrackGate();
+      showScreen('settings');
+      return;
+    }
     const consenso = localStorage.getItem(STORAGE_KEYS.CONSENSO);
     if (consenso !== 'true') {
       alert('Per tracciare attiva “Aiuta con il tracciamento” in Impostazioni.');
+      showScreen('settings');
       return;
     }
     try { await startTracking(ANON_ID); } catch (_) {}
@@ -343,6 +384,7 @@ function initTrackingUI() {
 
   onTracking('onStart', () => {
     idle?.classList.add('hidden');
+    document.getElementById('track-login-gate')?.classList.add('hidden');
     active?.classList.remove('hidden');
     timerInterval = setInterval(() => {
       const s = getElapsedSeconds();
@@ -353,10 +395,9 @@ function initTrackingUI() {
   });
 
   onTracking('onStop', () => {
-    idle?.classList.remove('hidden');
-    active?.classList.add('hidden');
     if (timerInterval) clearInterval(timerInterval);
     if (timerEl) timerEl.textContent = '00:00';
+    updateTrackGate();
   });
 
   onTracking('onError', (err) => {
