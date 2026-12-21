@@ -15,9 +15,9 @@ let busMarkers = new Map();
 let refreshTimer = null;
 let selectedStopId = null;
 
-// Solo isola d'Ischia (no continente / Golfo di Napoli)
+// Isola d'Ischia intera (include Panza / Forio ovest)
 const ISCHIA_BOUNDS = L.latLngBounds(
-  [40.685, 13.850],  // sud-ovest
+  [40.685, 13.790],  // sud-ovest
   [40.770, 13.970]   // nord-est
 );
 
@@ -49,9 +49,9 @@ export function initMap(containerId = 'map') {
     zoomControl: false,
     attributionControl: false,
     maxBounds: ISCHIA_BOUNDS,
-    maxBoundsViscosity: 1.0,
-    minZoom: 12
-  }).setView(MAP_CENTER, MAP_ZOOM);
+    maxBoundsViscosity: 0.8,
+    minZoom: 11
+  }).setView(MAP_CENTER, 12);
 
   L.tileLayer(
     'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
@@ -66,8 +66,7 @@ export function initMap(containerId = 'map') {
   stopLayer = L.layerGroup().addTo(map);
   busLayer = L.layerGroup().addTo(map);
 
-  // Adatta la vista all'isola
-  map.fitBounds(ISCHIA_BOUNDS, { padding: [20, 20] });
+  map.fitBounds(ISCHIA_BOUNDS, { padding: [16, 16] });
 
   return map;
 }
@@ -205,7 +204,7 @@ export function showUserPosition(lat, lng) {
 }
 
 export function recenter() {
-  if (map) map.fitBounds(ISCHIA_BOUNDS, { padding: [20, 20], animate: true });
+  if (map) map.fitBounds(ISCHIA_BOUNDS, { padding: [16, 16], animate: true });
 }
 
 export function getMap() {
