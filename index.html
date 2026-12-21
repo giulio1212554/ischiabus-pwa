@@ -28,12 +28,12 @@
         <p class="eyebrow">Ischia · Linea 198</p>
         <h1>Aiuta IschiaBus a funzionare</h1>
         <p>
-          Quando sei sul bus puoi condividere la posizione
-          <strong>solo per il tempo del viaggio</strong>, in forma anonima.
-          Niente nome, niente numero. Si spegne da solo quando scendi.
+          Puoi sempre vedere la mappa e le fermate.
+          Per <strong>condividere la posizione sul bus</strong> serve un accesso
+          e il consenso. La posizione resta anonima mentre sei a bordo.
         </p>
-        <button id="btn-consent-yes" class="btn btn-primary">Sì, voglio aiutare</button>
-        <button id="btn-consent-no" class="btn btn-ghost">Solo guardare la mappa</button>
+        <button id="btn-consent-yes" class="btn btn-primary">Ho capito, continua</button>
+        <button id="btn-consent-no" class="btn btn-ghost">Solo mappa</button>
       </div>
     </div>
 
@@ -72,12 +72,25 @@
     <!-- TRACCIA -->
     <div id="screen-track" class="screen">
       <div class="track-card">
+        <!-- Senza login -->
+        <div id="track-login-gate" class="hidden">
+          <div class="track-hero">🔒</div>
+          <h2>Accedi per aiutare</h2>
+          <p class="hint">
+            Senza accesso puoi solo guardare la mappa.
+            Per tracciare il bus e aiutare gli altri serve registrarti o accedere.
+          </p>
+          <button id="btn-go-login" class="btn btn-primary">Vai ad Accedi / Registrati</button>
+        </div>
+
+        <!-- Con login, non ancora in traccia -->
         <div id="track-idle">
           <div class="track-hero">🚌</div>
           <h2>Sei salito sulla 198?</h2>
-          <p class="hint">Condividi la posizione solo mentre sei a bordo. Resta anonima.</p>
+          <p class="hint">Condividi la posizione solo mentre sei a bordo. Resta anonima sugli altri dispositivi.</p>
           <button id="btn-start-track" class="btn btn-primary">Sì, sono sulla 198</button>
         </div>
+
         <div id="track-active" class="hidden">
           <div class="pulse"></div>
           <h2>Tracciamento attivo</h2>
@@ -93,7 +106,7 @@
       </nav>
     </div>
 
-    <!-- IMPOSTAZIONI (+ auth opzionale) -->
+    <!-- IMPOSTAZIONI -->
     <div id="screen-settings" class="screen">
       <div class="settings-inner">
         <p class="eyebrow">IschiaBus</p>
@@ -103,7 +116,7 @@
           <div class="setting-row">
             <div>
               <label>Aiuta con il tracciamento</label>
-              <div class="desc">Posizione solo mentre sei sul bus</div>
+              <div class="desc">Serve anche l’accesso account</div>
             </div>
             <label class="toggle">
               <input type="checkbox" id="consent-toggle" />
@@ -113,8 +126,11 @@
         </div>
 
         <div class="setting-card" id="account-card">
-          <h3>Account (opzionale)</h3>
-          <p class="desc" style="margin-bottom:12px">Serve solo se vuoi salvare preferenze o collegare notifiche al tuo profilo. L’app funziona anche senza.</p>
+          <h3>Account</h3>
+          <p class="desc" style="margin-bottom:12px">
+            Serve per <strong>aiutare</strong> (tracciare il bus).
+            La mappa e le fermate funzionano anche senza.
+          </p>
 
           <div id="account-logged" class="hidden">
             <div class="setting-row" style="border:none;padding:0">
@@ -148,12 +164,10 @@
         </div>
 
         <div class="info-box">
-          <strong>Privacy</strong><br>
-          Non serve registrarsi per usare la mappa.
-          Il tracciamento è anonimo sul dispositivo.
-          <br><br>
-          <strong>GPS</strong><br>
-          Per vedere la fermata più vicina, concedi il permesso posizione al browser.
+          <strong>Regole</strong><br>
+          • Mappa e fermate: libere<br>
+          • Aiutare / tracciare: solo dopo accesso + consenso<br>
+          • In uscita dall’account il tracciamento si interrompe
         </div>
       </div>
 
