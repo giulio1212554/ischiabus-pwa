@@ -15,6 +15,12 @@ let busMarkers = new Map();
 let refreshTimer = null;
 let selectedStopId = null;
 
+// Solo isola d'Ischia (no continente / Golfo di Napoli)
+const ISCHIA_BOUNDS = L.latLngBounds(
+  [40.685, 13.850],  // sud-ovest
+  [40.770, 13.970]   // nord-est
+);
+
 const STOP_ICON = L.divIcon({
   className: '',
   html: '<div class="marker-stop"></div>',
@@ -41,10 +47,12 @@ export function initMap(containerId = 'map') {
 
   map = L.map(containerId, {
     zoomControl: false,
-    attributionControl: false
+    attributionControl: false,
+    maxBounds: ISCHIA_BOUNDS,
+    maxBoundsViscosity: 1.0,
+    minZoom: 12
   }).setView(MAP_CENTER, MAP_ZOOM);
 
-  // Mappa minimal grigio/bianco – ESRI, nessuna API key richiesta
   L.tileLayer(
     'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     {
@@ -57,6 +65,9 @@ export function initMap(containerId = 'map') {
 
   stopLayer = L.layerGroup().addTo(map);
   busLayer = L.layerGroup().addTo(map);
+
+  // Adatta la vista all'isola
+  map.fitBounds(ISCHIA_BOUNDS, { padding: [20, 20] });
 
   return map;
 }
@@ -91,7 +102,7 @@ export function selectStop(stopId) {
   });
   const stop = getStops().find(s => s.id === stopId);
   if (stop && map) {
-    map.setView([stop.lat, stop.lng], 16, { animate: true });
+    map.setView([stop.lat, stop.lng], 15, { animate: true });
     const m = stopMarkers.get(stopId);
     if (m) m.openPopup();
   }
@@ -194,7 +205,7 @@ export function showUserPosition(lat, lng) {
 }
 
 export function recenter() {
-  if (map) map.setView(MAP_CENTER, MAP_ZOOM, { animate: true });
+  if (map) map.fitBounds(ISCHIA_BOUNDS, { padding: [20, 20], animate: true });
 }
 
 export function getMap() {
