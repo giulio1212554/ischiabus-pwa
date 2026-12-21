@@ -44,8 +44,14 @@ export function initMap(containerId = 'map') {
     attributionControl: false
   }).setView(MAP_CENTER, MAP_ZOOM);
 
-  // Nessuna tile geografica: solo sfondo bianco (CSS su #map)
-  // I marker (fermate + bus) restano l'unico contenuto visivo
+  // Mappa minimal grigio/bianco – ESRI, nessuna API key richiesta
+  L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    {
+      maxZoom: 16,
+      attribution: ''
+    }
+  ).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
