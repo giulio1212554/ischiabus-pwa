@@ -8,19 +8,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="IschiaBus" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Traccia in tempo reale la linea 198 di Ischia" />
+  <meta name="description" content="Mappa e tracciamento linea 198 di Ischia" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
   <title>IschiaBus 198</title>
 
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Leaflet -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <!-- Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
@@ -34,27 +29,105 @@
       -webkit-tap-highlight-color: transparent;
     }
     #app { height: 100%; width: 100%; position: relative; }
-    .screen {
-      position: absolute;
-      inset: 0;
-      display: none;
-      flex-direction: column;
-    }
-    .screen.active { display: flex; }
     #map { height: 100%; width: 100%; z-index: 1; }
-    .pulse {
-      width: 28px;
-      height: 28px;
+
+    .search-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 1000;
+      padding: 12px 16px;
+      padding-top: calc(12px + env(safe-area-inset-top));
+      background: linear-gradient(to bottom, rgba(15,23,42,0.95) 60%, transparent);
+    }
+    .search-input-wrap {
+      position: relative;
+      background: #1e293b;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .search-input-wrap input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: white;
+      font-size: 16px;
+      padding: 14px 16px 14px 44px;
+      border-radius: 16px;
+    }
+    .search-input-wrap input::placeholder { color: #94a3b8; }
+    .search-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #94a3b8;
+      pointer-events: none;
+    }
+
+    #search-results {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      margin-top: 6px;
+      background: #1e293b;
+      border-radius: 14px;
+      max-height: 280px;
+      overflow-y: auto;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+      border: 1px solid rgba(255,255,255,0.08);
+      display: none;
+    }
+    #search-results.open { display: block; }
+    .search-item {
+      padding: 12px 16px;
+      color: white;
+      font-size: 15px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:active, .search-item:hover { background: #334155; }
+    .search-item .dot {
+      width: 10px;
+      height: 10px;
       background: #ef4444;
       border-radius: 50%;
-      box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
-      animation: pulse 1.5s infinite;
+      flex-shrink: 0;
     }
-    @keyframes pulse {
-      0%   { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-      70%  { box-shadow: 0 0 0 18px rgba(239, 68, 68, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+
+    .stop-dot {
+      width: 12px;
+      height: 12px;
+      background: #ef4444;
+      border-radius: 50%;
+      border: 2px solid white;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.4);
     }
+    .stop-dot.selected {
+      width: 16px;
+      height: 16px;
+      background: #f97316;
+      border-width: 3px;
+      box-shadow: 0 0 0 4px rgba(249,115,22,0.35);
+    }
+
+    .bus-icon {
+      width: 22px;
+      height: 22px;
+      background: #22c55e;
+      border-radius: 50%;
+      border: 3px solid white;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    }
+
     .bottom-bar {
       position: absolute;
       bottom: 0;
@@ -64,31 +137,20 @@
       background: rgba(15, 23, 42, 0.95);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
       display: flex;
-      gap: 12px;
+      gap: 10px;
     }
     .bottom-bar button {
       flex: 1;
-      padding: 14px;
+      padding: 13px;
       border-radius: 14px;
       font-weight: 700;
-      font-size: 15px;
-      transition: all 0.15s ease;
+      font-size: 14px;
+      transition: all 0.15s;
     }
-    .bus-icon {
-      background: #ef4444;
-      border-radius: 50%;
-      border: 3px solid #fff;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.45);
-    }
-    .stop-icon {
-      background: #3b82f6;
-      border-radius: 50%;
-      border: 2px solid #fff;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
-    }
+
     .leaflet-popup-content-wrapper {
       border-radius: 12px;
       font-family: system-ui, sans-serif;
@@ -97,283 +159,59 @@
       font-size: 10px !important;
       background: rgba(255,255,255,0.7) !important;
     }
+    .leaflet-control-zoom {
+      border: none !important;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3) !important;
+    }
   </style>
 </head>
 <body>
   <div id="app">
+    <div id="map"></div>
 
-    <!-- ==================== SCHERMATA CONSENSO ==================== -->
-    <div id="screen-consent" class="screen active bg-slate-900 text-white p-6 justify-center items-center">
-      <div class="max-w-md w-full space-y-8">
-        <div class="text-center space-y-4">
-          <div class="text-5xl">🚌</div>
-          <h1 class="text-2xl font-bold leading-tight">Aiuta IschiaBus a funzionare</h1>
-          <p class="text-slate-300 text-base leading-relaxed">
-            Quando sei vicino a una fermata, ti chiederemo se sei salito sul bus.
-            Se dici <strong>SÌ</strong>, condividerai la tua posizione
-            <strong>SOLO mentre sei sul bus</strong>, in forma anonima,
-            senza nome e senza numero.
-            Quando scendi, si ferma tutto da solo e dopo 2 ore si cancella.
-            Puoi toglierlo quando vuoi in Impostazioni.
-          </p>
-        </div>
-        <div class="space-y-3">
-          <button id="btn-yes"
-            class="w-full py-4 px-6 bg-blue-600 hover:bg-blue-500 active:bg-blue-700
-                   text-white font-bold text-lg rounded-2xl shadow-lg shadow-blue-900/40">
-            SÌ, VOGLIO AIUTARE
-          </button>
-          <button id="btn-no"
-            class="w-full py-4 px-6 bg-transparent border-2 border-slate-500
-                   hover:border-slate-400 text-white font-bold text-lg rounded-2xl">
-            NO, VOGLIO SOLO GUARDARE
-          </button>
-        </div>
+    <div class="search-bar">
+      <div class="search-input-wrap">
+        <svg class="search-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+        </svg>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="Cerca fermata linea 198..."
+          autocomplete="off"
+          autocapitalize="off"
+        />
+        <div id="search-results"></div>
       </div>
     </div>
 
-    <!-- ==================== SCHERMATA TRACCIATORE ==================== -->
-    <div id="screen-tracker" class="screen bg-slate-900 text-white p-6 justify-center items-center">
-      <!-- Stato idle -->
-      <div id="tracker-idle" class="max-w-md w-full space-y-8 text-center">
-        <div class="text-6xl">🚌</div>
-        <h2 class="text-3xl font-bold">Sei salito sulla 198?</h2>
-        <p class="text-slate-400">Premi il bottone solo se sei a bordo del bus</p>
-        <button id="btn-start-track"
-          class="w-full py-5 px-6 bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600
-                 text-white font-bold text-xl rounded-2xl shadow-lg shadow-emerald-900/40">
-          SÌ, SONO SULLA 198
-        </button>
-      </div>
-
-      <!-- Stato attivo -->
-      <div id="tracker-active" class="max-w-md w-full space-y-8 text-center hidden">
-        <div class="flex justify-center">
-          <div class="pulse"></div>
-        </div>
-        <div>
-          <h2 class="text-2xl font-bold mb-2">Stai tracciando la 198</h2>
-          <p id="timer" class="text-emerald-400 text-xl font-mono font-semibold">Attivo da 00:00</p>
-        </div>
-        <p class="text-slate-400 text-sm leading-relaxed px-4">
-          La tua posizione è anonima.<br>
-          Stai aiutando gli altri a vedere dove sta il bus.
-        </p>
-        <button id="btn-stop-track"
-          class="w-full py-5 px-6 bg-red-600 hover:bg-red-500 active:bg-red-700
-                 text-white font-bold text-xl rounded-2xl shadow-lg shadow-red-900/40">
-          HO FINITO – SONO SCESO
-        </button>
-      </div>
+    <div class="bottom-bar">
+      <button id="btn-track" class="bg-emerald-600 text-white">
+        🚌 SONO SUL BUS
+      </button>
+      <button id="btn-recenter" class="bg-slate-700 text-white">
+        📍 CENTRA
+      </button>
     </div>
-
-    <!-- ==================== SCHERMATA MAPPA ==================== -->
-    <div id="screen-map" class="screen">
-      <div id="map"></div>
-      <div class="bottom-bar">
-        <button id="nav-tracker" class="bg-slate-700 text-white">TRACCIA</button>
-        <button id="nav-map" class="bg-blue-600 text-white">MAPPA</button>
-      </div>
-    </div>
-
   </div>
 
   <script>
-    // ============================================================
-    // CONFIGURAZIONE – SOSTITUISCI QUESTI DUE VALORI
-    // ============================================================
     const SUPABASE_URL = 'INCOLLA_QUI_PROJECT_URL';
     const SUPABASE_KEY = 'INCOLLA_QUI_ANON_KEY';
-    // ============================================================
 
-    const LINEA          = '198';
-    const UPDATE_INTERVAL = 10000;               // 10 secondi
-    const MAX_TRACK_MS   = 2 * 60 * 60 * 1000;   // 2 ore
-    const ISCHIA_CENTER  = [40.7425, 13.9475];
-    const AVG_SPEED_KMH  = 18;
+    const LINEA         = '198';
+    const UPDATE_MS     = 10000;
+    const ISCHIA_CENTER = [40.7425, 13.9475];
+    const AVG_SPEED_KMH = 18;
 
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // ---------- ID anonimo ----------
-    function getAnonId() {
-      let id = localStorage.getItem('ischiabus_anon_id');
-      if (!id) {
-        id = (crypto.randomUUID)
-          ? crypto.randomUUID()
-          : 'anon-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
-        localStorage.setItem('ischiabus_anon_id', id);
-      }
-      return id;
-    }
-    const ANON_ID = getAnonId();
+    let map = null;
+    let allStops = [];
+    let stopMarkers = {};
+    let busMarkers = {};
+    let selectedStopId = null;
 
-    // ---------- Stato globale ----------
-    let map            = null;
-    let busMarkers     = {};
-    let stopMarkers    = [];
-    let trackInterval  = null;
-    let timerInterval  = null;
-    let trackStartTime = null;
-    let isTracking     = false;
-    let currentCorsaId = null;
-    let currentScreen  = 'consent';
-
-    // ---------- Navigazione schermate ----------
-    function showScreen(name) {
-      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-      const el = document.getElementById('screen-' + name);
-      if (el) el.classList.add('active');
-      currentScreen = name;
-
-      if (name === 'map' && !map) initMap();
-
-      // evidenzia tab attivo
-      const navT = document.getElementById('nav-tracker');
-      const navM = document.getElementById('nav-map');
-      if (name === 'map') {
-        navM.classList.add('bg-blue-600'); navM.classList.remove('bg-slate-700');
-        navT.classList.add('bg-slate-700'); navT.classList.remove('bg-blue-600');
-      }
-      if (name === 'tracker') {
-        navT.classList.add('bg-blue-600'); navT.classList.remove('bg-slate-700');
-        navM.classList.add('bg-slate-700'); navM.classList.remove('bg-blue-600');
-      }
-    }
-
-    // ---------- Consenso ----------
-    document.getElementById('btn-yes').addEventListener('click', async () => {
-      localStorage.setItem('ischiabus_consenso', 'true');
-      try {
-        await supabase.from('consensi_tracciamento').insert({
-          codice_anonimo: ANON_ID,
-          consenso: true,
-          created_at: new Date().toISOString()
-        });
-      } catch (_) {}
-      showScreen('tracker');
-    });
-
-    document.getElementById('btn-no').addEventListener('click', async () => {
-      localStorage.setItem('ischiabus_consenso', 'false');
-      try {
-        await supabase.from('consensi_tracciamento').insert({
-          codice_anonimo: ANON_ID,
-          consenso: false,
-          created_at: new Date().toISOString()
-        });
-      } catch (_) {}
-      showScreen('map');
-    });
-
-    // ---------- Tracciatore ----------
-    const idleEl   = document.getElementById('tracker-idle');
-    const activeEl = document.getElementById('tracker-active');
-    const timerEl  = document.getElementById('timer');
-
-    document.getElementById('btn-start-track').addEventListener('click', startTracking);
-    document.getElementById('btn-stop-track').addEventListener('click', stopTracking);
-
-    async function startTracking() {
-      if (!navigator.geolocation) {
-        alert('Geolocalizzazione non supportata su questo dispositivo');
-        return;
-      }
-
-      navigator.geolocation.getCurrentPosition(async (pos) => {
-        isTracking     = true;
-        trackStartTime = Date.now();
-        idleEl.classList.add('hidden');
-        activeEl.classList.remove('hidden');
-
-        // Crea riga in corse_attive
-        try {
-          const { data } = await supabase.from('corse_attive').insert({
-            codice_anonimo: ANON_ID,
-            linea: LINEA,
-            attiva: true,
-            started_at: new Date().toISOString()
-          }).select().single();
-          if (data) currentCorsaId = data.id;
-        } catch (e) { console.warn(e); }
-
-        // Prima posizione
-        await sendPosition(pos);
-
-        // Aggiornamento ogni 10s
-        trackInterval = setInterval(() => {
-          navigator.geolocation.getCurrentPosition(
-            sendPosition,
-            err => console.warn(err),
-            { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
-          );
-        }, UPDATE_INTERVAL);
-
-        // Timer UI
-        timerInterval = setInterval(updateTimer, 1000);
-
-        // Stop automatico dopo 2 ore
-        setTimeout(() => { if (isTracking) stopTracking(); }, MAX_TRACK_MS);
-
-      }, () => {
-        alert('Permesso posizione negato. Abilitalo nelle impostazioni del browser.');
-      }, { enableHighAccuracy: true });
-    }
-
-    async function sendPosition(pos) {
-      if (!isTracking) return;
-      const { latitude, longitude, speed } = pos.coords;
-      const velocita = (speed != null && speed >= 0) ? Math.round(speed * 3.6) : 0;
-      try {
-        await supabase.from('posizioni_bus').upsert({
-          codice_anonimo: ANON_ID,
-          linea: LINEA,
-          lat: latitude,
-          lng: longitude,
-          velocita,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'codice_anonimo' });
-      } catch (e) { console.warn(e); }
-    }
-
-    function updateTimer() {
-      if (!trackStartTime) return;
-      const elapsed = Math.floor((Date.now() - trackStartTime) / 1000);
-      const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
-      const ss = String(elapsed % 60).padStart(2, '0');
-      timerEl.textContent = `Attivo da ${mm}:${ss}`;
-    }
-
-    async function stopTracking() {
-      isTracking = false;
-      if (trackInterval)  { clearInterval(trackInterval);  trackInterval  = null; }
-      if (timerInterval)  { clearInterval(timerInterval);  timerInterval  = null; }
-      trackStartTime = null;
-
-      // Cancella posizione
-      try {
-        await supabase.from('posizioni_bus').delete().eq('codice_anonimo', ANON_ID);
-      } catch (_) {}
-
-      // Chiudi corsa
-      try {
-        if (currentCorsaId) {
-          await supabase.from('corse_attive')
-            .update({ attiva: false, ended_at: new Date().toISOString() })
-            .eq('id', currentCorsaId);
-        } else {
-          await supabase.from('corse_attive')
-            .update({ attiva: false })
-            .eq('codice_anonimo', ANON_ID)
-            .eq('attiva', true);
-        }
-      } catch (_) {}
-
-      currentCorsaId = null;
-      idleEl.classList.remove('hidden');
-      activeEl.classList.add('hidden');
-    }
-
-    // ---------- Mappa ----------
     function initMap() {
       map = L.map('map', {
         zoomControl: false,
@@ -385,44 +223,115 @@
         attribution: '© OpenStreetMap'
       }).addTo(map);
 
-      L.control.zoom({ position: 'topright' }).addTo(map);
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
 
       loadStops();
       refreshBuses();
-      setInterval(refreshBuses, UPDATE_INTERVAL);
+      setInterval(refreshBuses, UPDATE_MS);
     }
 
     async function loadStops() {
       try {
-        const { data: fermate } = await supabase.from('fermate').select('*');
-        if (!fermate) return;
+        const { data, error } = await supabase.from('fermate').select('*');
+        if (error) throw error;
+        allStops = data || [];
 
-        fermate.forEach(f => {
+        allStops.forEach(stop => {
           const icon = L.divIcon({
             className: '',
-            html: '<div class="stop-icon" style="width:14px;height:14px;"></div>',
-            iconSize: [14, 14],
-            iconAnchor: [7, 7]
+            html: '<div class="stop-dot"></div>',
+            iconSize: [12, 12],
+            iconAnchor: [6, 6]
           });
-          const marker = L.marker([f.lat, f.lng], { icon }).addTo(map);
-          marker.bindPopup(`<b>${f.nome || 'Fermata'}</b><br><span style="color:#94a3b8">Caricamento...</span>`);
-          marker.on('popupopen', () => updateStopPopup(marker, f));
-          stopMarkers.push({ marker, fermata: f });
+
+          const marker = L.marker([stop.lat, stop.lng], { icon }).addTo(map);
+
+          marker.bindPopup(`
+            <b>${stop.nome || 'Fermata'}</b><br>
+            <span style="color:#94a3b8;font-size:13px">Linea 198</span>
+          `);
+
+          marker.on('click', () => selectStop(stop));
+
+          stopMarkers[stop.id || stop.nome] = { marker, stop };
         });
-      } catch (e) { console.warn(e); }
+      } catch (e) {
+        console.warn('Errore caricamento fermate:', e);
+      }
     }
+
+    function selectStop(stop) {
+      selectedStopId = stop.id || stop.nome;
+
+      Object.values(stopMarkers).forEach(({ marker, stop: s }) => {
+        const isSelected = (s.id || s.nome) === selectedStopId;
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="stop-dot${isSelected ? ' selected' : ''}"></div>`,
+          iconSize: isSelected ? [16, 16] : [12, 12],
+          iconAnchor: isSelected ? [8, 8] : [6, 6]
+        });
+        marker.setIcon(icon);
+      });
+
+      map.setView([stop.lat, stop.lng], 16, { animate: true });
+      stopMarkers[selectedStopId]?.marker.openPopup();
+
+      document.getElementById('search-input').value = stop.nome || '';
+      document.getElementById('search-results').classList.remove('open');
+    }
+
+    const searchInput = document.getElementById('search-input');
+    const searchResults = document.getElementById('search-results');
+
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) {
+        searchResults.classList.remove('open');
+        searchResults.innerHTML = '';
+        return;
+      }
+
+      const matches = allStops.filter(s =>
+        (s.nome || '').toLowerCase().includes(q)
+      ).slice(0, 12);
+
+      if (matches.length === 0) {
+        searchResults.innerHTML = '<div class="search-item" style="color:#94a3b8">Nessuna fermata trovata</div>';
+      } else {
+        searchResults.innerHTML = matches.map(s => `
+          <div class="search-item" data-id="${s.id || s.nome}">
+            <span class="dot"></span>
+            <span>${s.nome || 'Fermata'}</span>
+          </div>
+        `).join('');
+      }
+      searchResults.classList.add('open');
+    });
+
+    searchResults.addEventListener('click', (e) => {
+      const item = e.target.closest('.search-item');
+      if (!item || !item.dataset.id) return;
+      const stop = allStops.find(s => (s.id || s.nome) == item.dataset.id);
+      if (stop) selectStop(stop);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-input-wrap')) {
+        searchResults.classList.remove('open');
+      }
+    });
 
     async function refreshBuses() {
       if (!map) return;
       try {
-        const { data: posizioni } = await supabase
+        const { data } = await supabase
           .from('posizioni_bus')
           .select('*')
           .eq('linea', LINEA);
 
-        const activeIds = new Set((posizioni || []).map(p => p.codice_anonimo));
+        const activeIds = new Set((data || []).map(p => p.codice_anonimo));
 
-        // Rimuovi marker non più presenti
         Object.keys(busMarkers).forEach(id => {
           if (!activeIds.has(id)) {
             map.removeLayer(busMarkers[id]);
@@ -430,10 +339,10 @@
           }
         });
 
-        (posizioni || []).forEach(p => {
+        (data || []).forEach(p => {
           const icon = L.divIcon({
             className: '',
-            html: '<div class="bus-icon" style="width:22px;height:22px;"></div>',
+            html: '<div class="bus-icon"></div>',
             iconSize: [22, 22],
             iconAnchor: [11, 11]
           });
@@ -446,80 +355,26 @@
             busMarkers[p.codice_anonimo] = m;
           }
         });
-      } catch (e) { console.warn(e); }
-    }
-
-    function haversine(lat1, lon1, lat2, lon2) {
-      const R = 6371;
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(dLat / 2) ** 2 +
-                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                Math.sin(dLon / 2) ** 2;
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    async function updateStopPopup(marker, fermata) {
-      try {
-        const { data: posizioni } = await supabase
-          .from('posizioni_bus')
-          .select('*')
-          .eq('linea', LINEA);
-
-        if (!posizioni || posizioni.length === 0) {
-          marker.setPopupContent(
-            `<b>${fermata.nome || 'Fermata'}</b><br>
-             <span style="color:#94a3b8">Nessun bus tracciato al momento</span>`
-          );
-          return;
-        }
-
-        let nearest = null, minDist = Infinity;
-        posizioni.forEach(p => {
-          const d = haversine(fermata.lat, fermata.lng, p.lat, p.lng);
-          if (d < minDist) { minDist = d; nearest = p; }
-        });
-
-        const km     = minDist.toFixed(1);
-        const minuti = Math.max(1, Math.round((minDist / AVG_SPEED_KMH) * 60));
-
-        marker.setPopupContent(
-          `<b>${fermata.nome || 'Fermata'}</b><br>
-           <span style="color:#22c55e">Bus a ${km} km</span><br>
-           <span style="color:#94a3b8">Arriva tra ~${minuti} min</span>`
-        );
-      } catch (_) {
-        marker.setPopupContent(`<b>${fermata.nome || 'Fermata'}</b>`);
+      } catch (e) {
+        console.warn(e);
       }
     }
 
-    // ---------- Bottom navigation ----------
-    document.getElementById('nav-tracker').addEventListener('click', () => {
-      const consenso = localStorage.getItem('ischiabus_consenso');
-      showScreen(consenso === 'true' ? 'tracker' : 'consent');
+    document.getElementById('btn-recenter').addEventListener('click', () => {
+      map.setView(ISCHIA_CENTER, 13, { animate: true });
     });
-    document.getElementById('nav-map').addEventListener('click', () => showScreen('map'));
 
-    // ---------- Service Worker (PWA) ----------
+    document.getElementById('btn-track').addEventListener('click', () => {
+      alert('Funzione tracciamento: la aggiungiamo nel prossimo passo.');
+    });
+
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
-          .then(reg => console.log('SW registered', reg.scope))
-          .catch(err => console.warn('SW registration failed', err));
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
       });
     }
 
-    // ---------- Avvio ----------
-    (function init() {
-      const consenso = localStorage.getItem('ischiabus_consenso');
-      if (consenso === 'true') {
-        showScreen('tracker');
-      } else if (consenso === 'false') {
-        showScreen('map');
-      } else {
-        showScreen('consent');
-      }
-    })();
+    initMap();
   </script>
 </body>
 </html>
