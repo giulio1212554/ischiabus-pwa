@@ -8,373 +8,129 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="IschiaBus" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Mappa e tracciamento linea 198 di Ischia" />
-  <link rel="manifest" href="/manifest.json" />
-  <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
+  <meta name="description" content="Posizione bus e fermate della linea 198 di Ischia in tempo reale" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/assets/icon-192.png" />
   <title>IschiaBus 198</title>
 
-  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-  <style>
-    html, body {
-      height: 100%;
-      margin: 0;
-      padding: 0;
-      overflow: hidden;
-      background: #0f172a;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      -webkit-tap-highlight-color: transparent;
-    }
-    #app { height: 100%; width: 100%; position: relative; }
-    #map { height: 100%; width: 100%; z-index: 1; }
-
-    .search-bar {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 1000;
-      padding: 12px 16px;
-      padding-top: calc(12px + env(safe-area-inset-top));
-      background: linear-gradient(to bottom, rgba(15,23,42,0.95) 60%, transparent);
-    }
-    .search-input-wrap {
-      position: relative;
-      background: #1e293b;
-      border-radius: 16px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
-      border: 1px solid rgba(255,255,255,0.08);
-    }
-    .search-input-wrap input {
-      width: 100%;
-      background: transparent;
-      border: none;
-      outline: none;
-      color: white;
-      font-size: 16px;
-      padding: 14px 16px 14px 44px;
-      border-radius: 16px;
-    }
-    .search-input-wrap input::placeholder { color: #94a3b8; }
-    .search-icon {
-      position: absolute;
-      left: 14px;
-      top: 50%;
-      transform: translateY(-50%);
-      color: #94a3b8;
-      pointer-events: none;
-    }
-
-    #search-results {
-      position: absolute;
-      top: 100%;
-      left: 0;
-      right: 0;
-      margin-top: 6px;
-      background: #1e293b;
-      border-radius: 14px;
-      max-height: 280px;
-      overflow-y: auto;
-      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
-      border: 1px solid rgba(255,255,255,0.08);
-      display: none;
-    }
-    #search-results.open { display: block; }
-    .search-item {
-      padding: 12px 16px;
-      color: white;
-      font-size: 15px;
-      border-bottom: 1px solid rgba(255,255,255,0.05);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .search-item:last-child { border-bottom: none; }
-    .search-item:active, .search-item:hover { background: #334155; }
-    .search-item .dot {
-      width: 10px;
-      height: 10px;
-      background: #ef4444;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .stop-dot {
-      width: 12px;
-      height: 12px;
-      background: #ef4444;
-      border-radius: 50%;
-      border: 2px solid white;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.4);
-    }
-    .stop-dot.selected {
-      width: 16px;
-      height: 16px;
-      background: #f97316;
-      border-width: 3px;
-      box-shadow: 0 0 0 4px rgba(249,115,22,0.35);
-    }
-
-    .bus-icon {
-      width: 22px;
-      height: 22px;
-      background: #22c55e;
-      border-radius: 50%;
-      border: 3px solid white;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
-    }
-
-    .bottom-bar {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 1000;
-      background: rgba(15, 23, 42, 0.95);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-top: 1px solid rgba(255,255,255,0.08);
-      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-      display: flex;
-      gap: 10px;
-    }
-    .bottom-bar button {
-      flex: 1;
-      padding: 13px;
-      border-radius: 14px;
-      font-weight: 700;
-      font-size: 14px;
-      transition: all 0.15s;
-    }
-
-    .leaflet-popup-content-wrapper {
-      border-radius: 12px;
-      font-family: system-ui, sans-serif;
-    }
-    .leaflet-control-attribution {
-      font-size: 10px !important;
-      background: rgba(255,255,255,0.7) !important;
-    }
-    .leaflet-control-zoom {
-      border: none !important;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.3) !important;
-    }
-  </style>
+  <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <div id="app">
-    <div id="map"></div>
 
-    <div class="search-bar">
-      <div class="search-input-wrap">
-        <svg class="search-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-        </svg>
-        <input
-          id="search-input"
-          type="text"
-          placeholder="Cerca fermata linea 198..."
-          autocomplete="off"
-          autocapitalize="off"
-        />
-        <div id="search-results"></div>
+    <!-- ========== CONSENSO ========== -->
+    <div id="screen-consent" class="screen">
+      <div class="consent-card">
+        <div style="font-size:3rem">🚌</div>
+        <h1>Aiuta IschiaBus a funzionare</h1>
+        <p>
+          Quando sei vicino a una fermata, ti chiederemo se sei salito sul bus.
+          Se dici <strong>SÌ</strong>, condividerai la tua posizione
+          <strong>SOLO mentre sei sul bus</strong>, in forma anonima,
+          senza nome e senza numero.
+          Quando scendi, si ferma tutto da solo e dopo 2 ore si cancella.
+          Puoi toglierlo quando vuoi in Impostazioni.
+        </p>
+        <button id="btn-consent-yes" class="btn btn-primary">SÌ, VOGLIO AIUTARE</button>
+        <button id="btn-consent-no" class="btn btn-secondary">NO, VOGLIO SOLO GUARDARE</button>
       </div>
     </div>
 
-    <div class="bottom-bar">
-      <button id="btn-track" class="bg-emerald-600 text-white">
-        🚌 SONO SUL BUS
-      </button>
-      <button id="btn-recenter" class="bg-slate-700 text-white">
-        📍 CENTRA
-      </button>
+    <!-- ========== MAPPA ========== -->
+    <div id="screen-map" class="screen">
+      <div id="map"></div>
+
+      <div class="search-bar">
+        <div class="search-wrap">
+          <svg class="search-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+          </svg>
+          <input id="search-input" type="text" placeholder="Cerca fermata linea 198..." autocomplete="off" autocapitalize="off" />
+          <div id="search-results"></div>
+        </div>
+      </div>
+
+      <div id="bus-status" class="bus-status empty">Caricamento…</div>
+
+      <div id="stop-sheet" class="sheet">
+        <div class="sheet-handle"></div>
+        <h2 id="sheet-stop-name">Fermata</h2>
+        <div class="meta">Linea 198</div>
+        <button id="btn-notify-stop" class="btn btn-primary" style="margin-bottom:10px">
+          🔔 Avvisami quando arriva
+        </button>
+        <button id="sheet-close" class="btn btn-secondary">Chiudi</button>
+      </div>
+
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-screen="map"><span class="icon">🗺️</span>Mappa</button>
+        <button class="nav-btn" data-screen="track"><span class="icon">🚌</span>Traccia</button>
+        <button class="nav-btn" data-screen="settings"><span class="icon">⚙️</span>Impostazioni</button>
+      </nav>
     </div>
+
+    <!-- ========== TRACCIAMENTO ========== -->
+    <div id="screen-track" class="screen">
+      <div class="track-card">
+        <div id="track-idle">
+          <div style="font-size:3.5rem">🚌</div>
+          <h2>Sei salito sulla 198?</h2>
+          <p class="hint">Premi solo se sei a bordo del bus. La posizione viene condivisa in forma anonima.</p>
+          <button id="btn-start-track" class="btn btn-success">SÌ, SONO SULLA 198</button>
+        </div>
+        <div id="track-active" class="hidden">
+          <div class="pulse"></div>
+          <h2>Stai tracciando la 198</h2>
+          <div id="track-timer" class="timer">00:00</div>
+          <p class="hint">La tua posizione è anonima. Stai aiutando gli altri a vedere dove sta il bus.</p>
+          <button id="btn-stop-track" class="btn btn-danger">HO FINITO – SONO SCESO</button>
+        </div>
+      </div>
+      <nav class="bottom-nav">
+        <button class="nav-btn" data-screen="map"><span class="icon">🗺️</span>Mappa</button>
+        <button class="nav-btn active" data-screen="track"><span class="icon">🚌</span>Traccia</button>
+        <button class="nav-btn" data-screen="settings"><span class="icon">⚙️</span>Impostazioni</button>
+      </nav>
+    </div>
+
+    <!-- ========== IMPOSTAZIONI ========== -->
+    <div id="screen-settings" class="screen">
+      <h1>Impostazioni</h1>
+
+      <div class="setting-row">
+        <div>
+          <label>Aiuta con il tracciamento</label>
+          <div class="desc">Condividi posizione solo mentre sei sul bus</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="consent-toggle" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="info-box">
+        <strong>Privacy</strong><br>
+        L’app genera un identificativo casuale sul tuo dispositivo.
+        Non chiediamo nome, email o numero di telefono.
+        La posizione viene inviata solo se attivi il tracciamento e viene cancellata quando scendi o dopo 2 ore.
+        <br><br>
+        <strong>Limitazioni GPS</strong><br>
+        I browser possono sospendere la geolocalizzazione quando l’app è in background.
+        Per un tracciamento più affidabile tieni lo schermo acceso mentre sei sul bus.
+      </div>
+
+      <nav class="bottom-nav" style="position:fixed">
+        <button class="nav-btn" data-screen="map"><span class="icon">🗺️</span>Mappa</button>
+        <button class="nav-btn" data-screen="track"><span class="icon">🚌</span>Traccia</button>
+        <button class="nav-btn active" data-screen="settings"><span class="icon">⚙️</span>Impostazioni</button>
+      </nav>
+    </div>
+
   </div>
 
-  <script>
-    const SUPABASE_URL = 'INCOLLA_QUI_PROJECT_URL';
-    const SUPABASE_KEY = 'INCOLLA_QUI_ANON_KEY';
-
-    const LINEA         = '198';
-    const UPDATE_MS     = 10000;
-    const ISCHIA_CENTER = [40.7425, 13.9475];
-    const AVG_SPEED_KMH = 18;
-
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    let map = null;
-    let allStops = [];
-    let stopMarkers = {};
-    let busMarkers = {};
-    let selectedStopId = null;
-
-    function initMap() {
-      map = L.map('map', {
-        zoomControl: false,
-        attributionControl: true
-      }).setView(ISCHIA_CENTER, 13);
-
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '© OpenStreetMap'
-      }).addTo(map);
-
-      L.control.zoom({ position: 'bottomright' }).addTo(map);
-
-      loadStops();
-      refreshBuses();
-      setInterval(refreshBuses, UPDATE_MS);
-    }
-
-    async function loadStops() {
-      try {
-        const { data, error } = await supabase.from('fermate').select('*');
-        if (error) throw error;
-        allStops = data || [];
-
-        allStops.forEach(stop => {
-          const icon = L.divIcon({
-            className: '',
-            html: '<div class="stop-dot"></div>',
-            iconSize: [12, 12],
-            iconAnchor: [6, 6]
-          });
-
-          const marker = L.marker([stop.lat, stop.lng], { icon }).addTo(map);
-
-          marker.bindPopup(`
-            <b>${stop.nome || 'Fermata'}</b><br>
-            <span style="color:#94a3b8;font-size:13px">Linea 198</span>
-          `);
-
-          marker.on('click', () => selectStop(stop));
-
-          stopMarkers[stop.id || stop.nome] = { marker, stop };
-        });
-      } catch (e) {
-        console.warn('Errore caricamento fermate:', e);
-      }
-    }
-
-    function selectStop(stop) {
-      selectedStopId = stop.id || stop.nome;
-
-      Object.values(stopMarkers).forEach(({ marker, stop: s }) => {
-        const isSelected = (s.id || s.nome) === selectedStopId;
-        const icon = L.divIcon({
-          className: '',
-          html: `<div class="stop-dot${isSelected ? ' selected' : ''}"></div>`,
-          iconSize: isSelected ? [16, 16] : [12, 12],
-          iconAnchor: isSelected ? [8, 8] : [6, 6]
-        });
-        marker.setIcon(icon);
-      });
-
-      map.setView([stop.lat, stop.lng], 16, { animate: true });
-      stopMarkers[selectedStopId]?.marker.openPopup();
-
-      document.getElementById('search-input').value = stop.nome || '';
-      document.getElementById('search-results').classList.remove('open');
-    }
-
-    const searchInput = document.getElementById('search-input');
-    const searchResults = document.getElementById('search-results');
-
-    searchInput.addEventListener('input', () => {
-      const q = searchInput.value.trim().toLowerCase();
-      if (!q) {
-        searchResults.classList.remove('open');
-        searchResults.innerHTML = '';
-        return;
-      }
-
-      const matches = allStops.filter(s =>
-        (s.nome || '').toLowerCase().includes(q)
-      ).slice(0, 12);
-
-      if (matches.length === 0) {
-        searchResults.innerHTML = '<div class="search-item" style="color:#94a3b8">Nessuna fermata trovata</div>';
-      } else {
-        searchResults.innerHTML = matches.map(s => `
-          <div class="search-item" data-id="${s.id || s.nome}">
-            <span class="dot"></span>
-            <span>${s.nome || 'Fermata'}</span>
-          </div>
-        `).join('');
-      }
-      searchResults.classList.add('open');
-    });
-
-    searchResults.addEventListener('click', (e) => {
-      const item = e.target.closest('.search-item');
-      if (!item || !item.dataset.id) return;
-      const stop = allStops.find(s => (s.id || s.nome) == item.dataset.id);
-      if (stop) selectStop(stop);
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest('.search-input-wrap')) {
-        searchResults.classList.remove('open');
-      }
-    });
-
-    async function refreshBuses() {
-      if (!map) return;
-      try {
-        const { data } = await supabase
-          .from('posizioni_bus')
-          .select('*')
-          .eq('linea', LINEA);
-
-        const activeIds = new Set((data || []).map(p => p.codice_anonimo));
-
-        Object.keys(busMarkers).forEach(id => {
-          if (!activeIds.has(id)) {
-            map.removeLayer(busMarkers[id]);
-            delete busMarkers[id];
-          }
-        });
-
-        (data || []).forEach(p => {
-          const icon = L.divIcon({
-            className: '',
-            html: '<div class="bus-icon"></div>',
-            iconSize: [22, 22],
-            iconAnchor: [11, 11]
-          });
-
-          if (busMarkers[p.codice_anonimo]) {
-            busMarkers[p.codice_anonimo].setLatLng([p.lat, p.lng]);
-          } else {
-            const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: 1000 }).addTo(map);
-            m.bindPopup(`<b>Bus 198</b><br>Velocità: ${p.velocita || 0} km/h`);
-            busMarkers[p.codice_anonimo] = m;
-          }
-        });
-      } catch (e) {
-        console.warn(e);
-      }
-    }
-
-    document.getElementById('btn-recenter').addEventListener('click', () => {
-      map.setView(ISCHIA_CENTER, 13, { animate: true });
-    });
-
-    document.getElementById('btn-track').addEventListener('click', () => {
-      alert('Funzione tracciamento: la aggiungiamo nel prossimo passo.');
-    });
-
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
-      });
-    }
-
-    initMap();
-  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>
