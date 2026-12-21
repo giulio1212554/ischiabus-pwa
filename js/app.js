@@ -4,17 +4,16 @@
 
 import { STORAGE_KEYS, LINEA } from './config.js';
 import { saveConsenso } from './supabase.js';
-import { getSession, signIn, signUp, signOut, authUserLabel } from './auth.js';
-import { loadStops, searchStops, getStopById, nearestStop, nearestBus, estimateEtaMinutes } from './stops.js';
-import { initMap, renderStops, selectStop, startBusRefresh, showUserPosition, refreshBuses } from './map.js';
+import { loadStops, searchStops, getStopById, haversineKm } from './stops.js';
+import { initMap, renderStops, selectStop, startBusRefresh, recenter, showUserPosition, showRouteToStop } from './map.js';
 import { startTracking, stopTracking, isCurrentlyTracking, getElapsedSeconds, on as onTracking } from './tracking.js';
 import {
   findScheduleForStop,
   nextDepartures,
   heroImageUrl,
-  mapsLinks,
   nearbyIdeas,
-  formatDistanceM
+  formatDistanceM,
+  walkDirectionsText
 } from './stop-detail.js';
 
 function getAnonId() {
@@ -29,10 +28,6 @@ function getAnonId() {
 }
 const ANON_ID = getAnonId();
 
-let currentUser = null;
-let authMode = 'login';
-let lastUserPos = null;
-
 const screens = {
   consent: document.getElementById('screen-consent'),
   map: document.getElementById('screen-map'),
@@ -44,158 +39,37 @@ function showScreen(name) {
   Object.values(screens).forEach(el => el?.classList.remove('active'));
   screens[name]?.classList.add('active');
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll(`.nav-btn[data-screen="${name}"]`).forEach(b => b.classList.add('active'));
-  if (name === 'map') setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
-  if (name === 'settings') updateAccountUI();
-  if (name === 'track') updateTrackGate();
-}
-
-function updateAccountUI() {
-  const logged = document.getElementById('account-logged');
-  const guest = document.getElementById('account-guest');
-  const emailEl = document.getElementById('settings-email');
-  if (currentUser) {
-    logged?.classList.remove('hidden');
-    guest?.classList.add('hidden');
-    if (emailEl) emailEl.textContent = authUserLabel(currentUser);
-  } else {
-    logged?.classList.add('hidden');
-    guest?.classList.remove('hidden');
+  const nav = document.querySelector(`.nav-btn[data-screen="${name}"]`);
+  if (nav) nav.classList.add('active');
+  if (name === 'map') {
+    setTimeout(() => {
+      const m = document.getElementById('map');
+      if (m) window.dispatchEvent(new Event('resize'));
+    }, 50);
   }
-}
-
-function updateTrackGate() {
-  const idle = document.getElementById('track-idle');
-  const active = document.getElementById('track-active');
-  const gate = document.getElementById('track-login-gate');
-  const tracking = isCurrentlyTracking();
-  if (tracking && currentUser) {
-    idle?.classList.add('hidden');
-    gate?.classList.add('hidden');
-    active?.classList.remove('hidden');
-    return;
-  }
-  active?.classList.add('hidden');
-  if (!currentUser) {
-    idle?.classList.add('hidden');
-    gate?.classList.remove('hidden');
-  } else {
-    gate?.classList.add('hidden');
-    idle?.classList.remove('hidden');
-  }
-}
-
-async function bootstrap() {
-  try {
-    const session = await getSession();
-    if (session?.user) currentUser = session.user;
-  } catch (_) {}
-  const consenso = localStorage.getItem(STORAGE_KEYS.CONSENSO);
-  if (consenso === null) showScreen('consent');
-  else { showScreen('map'); bootMap(); }
-}
-
-function setAuthError(msg) {
-  const err = document.getElementById('auth-error');
-  const ok = document.getElementById('auth-ok');
-  if (ok) { ok.classList.add('hidden'); ok.textContent = ''; }
-  if (!err) return;
-  if (!msg) { err.classList.add('hidden'); err.textContent = ''; }
-  else { err.textContent = msg; err.classList.remove('hidden'); }
-}
-
-function setAuthOk(msg) {
-  const err = document.getElementById('auth-error');
-  const ok = document.getElementById('auth-ok');
-  if (err) { err.classList.add('hidden'); err.textContent = ''; }
-  if (!ok) return;
-  ok.textContent = msg;
-  ok.classList.remove('hidden');
-}
-
-function initAuthUI() {
-  document.querySelectorAll('.auth-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      authMode = tab.dataset.mode || 'login';
-      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      const btn = document.getElementById('auth-submit');
-      if (btn) btn.textContent = authMode === 'register' ? 'Registrati' : 'Accedi';
-      setAuthError(''); setAuthOk('');
-    });
-  });
-
-  document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('auth-email')?.value?.trim() || '';
-    const password = document.getElementById('auth-password')?.value || '';
-    const btn = document.getElementById('auth-submit');
-    if (!email || password.length < 6) {
-      setAuthError('Inserisci email e password (min. 6 caratteri).');
-      return;
-    }
-    setAuthError(''); setAuthOk('');
-    if (btn) { btn.disabled = true; btn.textContent = 'Attendi…'; }
-    try {
-      if (authMode === 'register') {
-        const data = await signUp(email, password);
-        if (data.session?.user) {
-          currentUser = data.session.user;
-          setAuthOk('Account creato.');
-          updateAccountUI(); updateTrackGate();
-        } else if (data.user) {
-          setAuthOk('Account creato. Se richiesto, conferma l’email poi accedi.');
-          authMode = 'login';
-          document.querySelectorAll('.auth-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === 'login'));
-        } else setAuthError('Registrazione non completata.');
-      } else {
-        const data = await signIn(email, password);
-        currentUser = data.user;
-        setAuthOk('Accesso effettuato.');
-        updateAccountUI(); updateTrackGate();
-      }
-    } catch (err) {
-      const msg = err?.message || 'Errore';
-      if (/Invalid login credentials/i.test(msg)) setAuthError('Email o password non corretti.');
-      else if (/already registered/i.test(msg)) setAuthError('Email già registrata. Usa Accedi.');
-      else if (/Email not confirmed/i.test(msg)) setAuthError('Conferma prima l’email.');
-      else setAuthError(msg);
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = authMode === 'register' ? 'Registrati' : 'Accedi';
-      }
-    }
-  });
-
-  document.getElementById('btn-logout')?.addEventListener('click', async () => {
-    try {
-      if (isCurrentlyTracking()) await stopTracking(ANON_ID, 'logout');
-      await signOut();
-    } catch (_) {}
-    currentUser = null;
-    updateAccountUI(); updateTrackGate();
-  });
-
-  document.getElementById('btn-go-login')?.addEventListener('click', () => showScreen('settings'));
 }
 
 function initConsent() {
+  const consenso = localStorage.getItem(STORAGE_KEYS.CONSENSO);
+  if (consenso === null) showScreen('consent');
+  else { showScreen('map'); bootMap(); }
+
   document.getElementById('btn-consent-yes')?.addEventListener('click', async () => {
     localStorage.setItem(STORAGE_KEYS.CONSENSO, 'true');
     try { await saveConsenso(ANON_ID, true); } catch (_) {}
-    showScreen('map'); bootMap();
+    showScreen('map');
+    bootMap();
   });
+
   document.getElementById('btn-consent-no')?.addEventListener('click', async () => {
     localStorage.setItem(STORAGE_KEYS.CONSENSO, 'false');
     try { await saveConsenso(ANON_ID, false); } catch (_) {}
-    showScreen('map'); bootMap();
+    showScreen('map');
+    bootMap();
   });
 }
 
 let mapReady = false;
-let sheetRefreshTimer = null;
-
 async function bootMap() {
   if (mapReady) return;
   mapReady = true;
@@ -203,170 +77,131 @@ async function bootMap() {
   await loadStops();
   renderStops();
   startBusRefresh();
-  locateNearestStop();
-}
-
-function locateNearestStop() {
-  if (!navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      const { latitude, longitude } = pos.coords;
-      lastUserPos = { lat: latitude, lng: longitude };
-      showUserPosition(latitude, longitude);
-      const near = nearestStop(latitude, longitude);
-      if (near) {
-        selectStop(near.stop.id);
-        openStopDetail(near.stop, near.distanceM);
-        const input = document.getElementById('search-input');
-        if (input) input.value = near.stop.nome || '';
-      }
-    },
-    () => {},
-    { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
-  );
+  requestUserPositionOnce();
 }
 
 function initSearch() {
   const input = document.getElementById('search-input');
   const results = document.getElementById('search-results');
   if (!input || !results) return;
+
   input.addEventListener('input', () => {
     const q = input.value;
     const matches = searchStops(q);
-    if (!q.trim()) { results.classList.remove('open'); results.innerHTML = ''; return; }
+    if (!q.trim()) {
+      results.classList.remove('open');
+      results.innerHTML = '';
+      return;
+    }
     results.innerHTML = matches.length === 0
       ? '<div class="search-item muted">Nessuna fermata trovata</div>'
       : matches.map(s => `<div class="search-item" data-id="${s.id}"><span class="dot"></span>${s.nome}</div>`).join('');
     results.classList.add('open');
   });
+
   results.addEventListener('click', (e) => {
     const item = e.target.closest('.search-item');
     if (!item?.dataset.id) return;
-    const stop = getStopById(item.dataset.id);
+    const stop = getStopById(Number(item.dataset.id) || item.dataset.id);
     if (stop) {
       selectStop(stop.id);
       input.value = stop.nome;
       results.classList.remove('open');
-      let dist = null;
-      if (lastUserPos) {
-        dist = Math.round(haversineFromUser(stop) * 1000);
-      }
-      openStopDetail(stop, dist);
+      openStopDetail(stop);
     }
   });
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.search-wrap')) results.classList.remove('open');
   });
 }
 
-function haversineFromUser(stop) {
-  if (!lastUserPos) return null;
-  const R = 6371;
-  const dLat = (stop.lat - lastUserPos.lat) * Math.PI / 180;
-  const dLon = (stop.lng - lastUserPos.lng) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(lastUserPos.lat * Math.PI / 180) * Math.cos(stop.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+let lastUserPos = null;
+
+function requestUserPositionOnce() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      lastUserPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      showUserPosition(lastUserPos.lat, lastUserPos.lng);
+    },
+    () => {},
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
 }
 
-function openStopDetail(stop, userDistanceM) {
+function openStopDetail(stop) {
   const sheet = document.getElementById('stop-sheet');
   if (!sheet || !stop) return;
 
+  sheet.dataset.stopId = stop.id;
   document.getElementById('sheet-stop-name').textContent = stop.nome || 'Fermata';
 
-  // distanza
-  let distM = userDistanceM;
-  if (distM == null && lastUserPos) {
-    distM = Math.round(haversineFromUser(stop) * 1000);
-  }
-  const meta = document.getElementById('sheet-meta');
-  if (meta) {
-    const dStr = formatDistanceM(distM);
-    meta.textContent = dStr ? `Linea ${LINEA} · ${dStr}` : `Linea ${LINEA}`;
+  const heroImg = document.getElementById('sheet-hero-img');
+  if (heroImg && stop.lat != null && stop.lng != null) {
+    heroImg.src = heroImageUrl(stop.lat, stop.lng, stop.nome);
+    heroImg.alt = stop.nome || 'Fermata';
   }
 
-  // hero mappa + link Maps / Street View
-  const hero = document.getElementById('sheet-hero-img');
-  if (hero && stop.lat != null) {
-    hero.src = heroImageUrl(stop.lat, stop.lng);
-    hero.alt = stop.nome || 'Fermata';
-  }
-  const links = mapsLinks(stop.lat, stop.lng);
-  const aMaps = document.getElementById('sheet-link-maps');
-  const aStreet = document.getElementById('sheet-link-street');
-  if (aMaps) aMaps.href = links.maps;
-  if (aStreet) aStreet.href = links.street;
+  const distEl = document.getElementById('sheet-distance');
+  const walkSum = document.getElementById('sheet-walk-summary');
+  const walkDet = document.getElementById('sheet-walk-detail');
 
-  // orari EAV
-  const schedEl = document.getElementById('sheet-schedule');
-  const sched = findScheduleForStop(stop);
-  if (schedEl) {
-    if (sched?.o?.length) {
-      const next = nextDepartures(sched.o, 8);
-      schedEl.innerHTML = next.map(t => `<span class="time-chip">${t}</span>`).join('');
-    } else {
-      schedEl.innerHTML = '<span class="muted">Orari non disponibili per questa fermata</span>';
+  function fillDistanceAndWalk() {
+    let m = null;
+    if (lastUserPos && stop.lat != null) {
+      m = haversineKm(lastUserPos.lat, lastUserPos.lng, stop.lat, stop.lng) * 1000;
     }
+    if (distEl) distEl.textContent = m != null ? (formatDistanceM(m) || '') : '';
+    const walk = walkDirectionsText(m);
+    if (walkSum) walkSum.textContent = walk.summary;
+    if (walkDet) walkDet.textContent = walk.detail;
   }
 
-  // dintorni
-  const nearEl = document.getElementById('sheet-nearby');
-  if (nearEl) {
-    const ideas = nearbyIdeas(stop.lat, stop.lng, stop.nome);
-    nearEl.innerHTML = ideas.map(i => `<li>${i}</li>`).join('');
+  fillDistanceAndWalk();
+  if (!lastUserPos) {
+    requestUserPositionOnce();
+    setTimeout(() => {
+      if (sheet.classList.contains('open') && sheet.dataset.stopId == stop.id) fillDistanceAndWalk();
+    }, 2500);
   }
 
-  const live = document.getElementById('sheet-live');
-  if (live) live.textContent = 'Aggiornamento bus…';
+  const orariEl = document.getElementById('sheet-orari');
+  if (orariEl) {
+    const sched = findScheduleForStop(stop);
+    const times = sched ? nextDepartures(sched.o, 8) : [];
+    orariEl.innerHTML = times.length
+      ? times.map((t, i) => `<span class="chip${i === 0 ? ' next' : ''}">${t}</span>`).join('')
+      : '<span class="muted">Orari non disponibili per questa fermata</span>';
+  }
+
+  const nearbyEl = document.getElementById('sheet-nearby');
+  if (nearbyEl) {
+    nearbyEl.innerHTML = nearbyIdeas(stop.lat, stop.lng, stop.nome).map(txt => `<li>${txt}</li>`).join('');
+  }
+
+  const btnRoute = document.getElementById('btn-show-route');
+  if (btnRoute) {
+    btnRoute.onclick = () => {
+      if (!lastUserPos) {
+        requestUserPositionOnce();
+        alert('Attiva la posizione per vedere il percorso sulla mappa.');
+        return;
+      }
+      showRouteToStop(lastUserPos.lat, lastUserPos.lng, stop.lat, stop.lng, stop.id);
+      sheet.classList.remove('open');
+    };
+  }
 
   sheet.classList.add('open');
-  sheet.dataset.stopId = String(stop.id);
-
-  if (sheetRefreshTimer) clearInterval(sheetRefreshTimer);
-  const tick = async () => {
-    if (!sheet.classList.contains('open')) {
-      clearInterval(sheetRefreshTimer);
-      sheetRefreshTimer = null;
-      return;
-    }
-    try {
-      await refreshBuses();
-      const { fetchPosizioniBus } = await import('./supabase.js');
-      const { POSITION_MAX_AGE_SEC } = await import('./config.js');
-      const positions = await fetchPosizioniBus(LINEA, POSITION_MAX_AGE_SEC);
-      const n = nearestBus(stop, positions);
-      if (!live) return;
-      if (!n) live.textContent = 'Nessun bus tracciato al momento';
-      else {
-        const m = Math.round(n.distanceKm * 1000);
-        const speed = n.bus.velocita;
-        const eta = estimateEtaMinutes(n.distanceKm, speed);
-        const ageSec = Math.round((Date.now() - new Date(n.bus.updated_at).getTime()) / 1000);
-        live.textContent = `Bus live a ${m} m` +
-          (eta != null ? ` · ~${eta} min` : '') +
-          (speed > 0 ? ` · ${speed} km/h` : '') +
-          ` · GPS ${ageSec}s fa`;
-      }
-    } catch (_) {
-      if (live) live.textContent = 'Nessun bus tracciato al momento';
-    }
-  };
-  tick();
-  sheetRefreshTimer = setInterval(tick, 1000);
 }
 
 document.getElementById('sheet-close')?.addEventListener('click', () => {
   document.getElementById('stop-sheet')?.classList.remove('open');
-  if (sheetRefreshTimer) { clearInterval(sheetRefreshTimer); sheetRefreshTimer = null; }
 });
 
 window.addEventListener('stop-selected', (e) => {
-  if (e.detail) {
-    let dist = null;
-    if (lastUserPos) dist = Math.round(haversineFromUser(e.detail) * 1000);
-    openStopDetail(e.detail, dist);
-  }
+  if (e.detail) openStopDetail(e.detail);
 });
 
 function initTrackingUI() {
@@ -378,20 +213,19 @@ function initTrackingUI() {
   let timerInterval = null;
 
   btnStart?.addEventListener('click', async () => {
-    if (!currentUser) { updateTrackGate(); showScreen('settings'); return; }
     if (localStorage.getItem(STORAGE_KEYS.CONSENSO) !== 'true') {
-      alert('Per tracciare attiva “Aiuta con il tracciamento” in Impostazioni.');
-      showScreen('settings');
+      alert('Per tracciare devi prima accettare di aiutare. Vai in Impostazioni.');
       return;
     }
     try { await startTracking(ANON_ID); } catch (_) {}
   });
 
-  btnStop?.addEventListener('click', async () => { await stopTracking(ANON_ID, 'manual'); });
+  btnStop?.addEventListener('click', async () => {
+    await stopTracking(ANON_ID, 'manual');
+  });
 
   onTracking('onStart', () => {
     idle?.classList.add('hidden');
-    document.getElementById('track-login-gate')?.classList.add('hidden');
     active?.classList.remove('hidden');
     timerInterval = setInterval(() => {
       const s = getElapsedSeconds();
@@ -400,9 +234,10 @@ function initTrackingUI() {
   });
 
   onTracking('onStop', () => {
+    idle?.classList.remove('hidden');
+    active?.classList.add('hidden');
     if (timerInterval) clearInterval(timerInterval);
     if (timerEl) timerEl.textContent = '00:00';
-    updateTrackGate();
   });
 
   onTracking('onError', (err) => {
@@ -412,11 +247,6 @@ function initTrackingUI() {
   onTracking('onPosition', (coords) => {
     lastUserPos = { lat: coords.latitude, lng: coords.longitude };
     showUserPosition(coords.latitude, coords.longitude);
-    const near = nearestStop(coords.latitude, coords.longitude);
-    if (near) {
-      const hint = document.querySelector('#track-active .hint');
-      if (hint) hint.textContent = `Fermata più vicina: ${near.stop.nome} (${near.distanceM} m).`;
-    }
   });
 }
 
@@ -450,12 +280,10 @@ function registerSW() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  initAuthUI();
   initConsent();
   initSearch();
   initTrackingUI();
   initSettings();
   initNav();
   registerSW();
-  bootstrap();
 });
