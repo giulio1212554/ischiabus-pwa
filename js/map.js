@@ -4,7 +4,7 @@
 
 import { MAP_CENTER, MAP_ZOOM, LINEA, BUS_REFRESH_MS, POSITION_MAX_AGE_SEC } from './config.js';
 import { fetchPosizioniBus } from './supabase.js';
-import { getStops, nearestBus, estimateEtaMinutes, haversineKm } from './stops.js';
+import { getStops, nearestBus, estimateEtaMinutes } from './stops.js';
 
 let map = null;
 let stopLayer = null;
@@ -41,12 +41,14 @@ export function initMap(containerId = 'map') {
 
   map = L.map(containerId, {
     zoomControl: false,
-    attributionControl: true
+    attributionControl: false
   }).setView(MAP_CENTER, MAP_ZOOM);
 
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  // Mappa minimal bianca, senza nomi geografici / etichette
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
     maxZoom: 19,
-    attribution: '\u00a9 OpenStreetMap'
+    subdomains: 'abcd',
+    attribution: ''
   }).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -106,12 +108,9 @@ function buildStopPopup(stop, nearest) {
     const ageStr = ageSec < 60 ? `${ageSec}s fa` : `${Math.floor(ageSec / 60)} min fa`;
 
     html += `<div class="popup-eta">Bus a <strong>${km} km</strong>`;
-    if (eta != null) html += ` \u00b7 ~${eta} min`;
+    if (eta != null) html += ` · ~${eta} min`;
     html += `</div>`;
     html += `<div class="popup-meta">Ultimo GPS: ${ageStr}</div>`;
-    if (ageSec > 60) {
-      html += `<div class="popup-status warn">Dati non freschi</div>`;
-    }
   }
   html += `</div>`;
   return html;
@@ -137,7 +136,7 @@ export async function refreshBuses() {
       } else {
         const m = L.marker([p.lat, p.lng], { icon: BUS_ICON, zIndexOffset: 1000 });
         const ageSec = Math.round((Date.now() - new Date(p.updated_at).getTime()) / 1000);
-        m.bindPopup(`<strong>Bus ${LINEA}</strong><br>Velocit\u00e0: ${p.velocita || 0} km/h<br>Aggiornato ${ageSec}s fa`);
+        m.bindPopup(`<strong>Bus ${LINEA}</strong><br>Velocità: ${p.velocita || 0} km/h<br>Aggiornato ${ageSec}s fa`);
         m.addTo(busLayer);
         busMarkers.set(p.codice_anonimo, m);
       }
@@ -154,18 +153,16 @@ export async function refreshBuses() {
 
     updateBusStatusBadge(positions.length);
   } catch (e) {
+    // Nessun messaggio di errore in UI: mostra stato neutro
     console.warn('[map] refreshBuses:', e.message);
-    updateBusStatusBadge(-1);
+    updateBusStatusBadge(0);
   }
 }
 
 function updateBusStatusBadge(count) {
   const el = document.getElementById('bus-status');
   if (!el) return;
-  if (count < 0) {
-    el.textContent = 'Errore connessione';
-    el.className = 'bus-status error';
-  } else if (count === 0) {
+  if (count <= 0) {
     el.textContent = 'Nessun bus tracciato';
     el.className = 'bus-status empty';
   } else {
