@@ -44,12 +44,8 @@ export function initMap(containerId = 'map') {
     attributionControl: false
   }).setView(MAP_CENTER, MAP_ZOOM);
 
-  // Mappa minimal bianca, senza nomi geografici / etichette
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-    subdomains: 'abcd',
-    attribution: ''
-  }).addTo(map);
+  // Nessuna tile geografica: solo sfondo bianco (CSS su #map)
+  // I marker (fermate + bus) restano l'unico contenuto visivo
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -153,7 +149,6 @@ export async function refreshBuses() {
 
     updateBusStatusBadge(positions.length);
   } catch (e) {
-    // Nessun messaggio di errore in UI: mostra stato neutro
     console.warn('[map] refreshBuses:', e.message);
     updateBusStatusBadge(0);
   }
