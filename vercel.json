@@ -1,12 +1,21 @@
 {
   "version": 2,
-  "builds": [
-    { "src": "**/*", "use": "@vercel/static" }
+  "headers": [
+    {
+      "source": "/service-worker.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    }
   ],
-  "routes": [
-    { "src": "/sw.js", "headers": { "Cache-Control": "public, max-age=0, must-revalidate" } },
-    { "src": "/manifest.json", "headers": { "Cache-Control": "public, max-age=0, must-revalidate" } },
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
+  "rewrites": [
+    { "source": "/((?!assets|css|js|supabase).*)", "destination": "/index.html" }
   ]
 }
