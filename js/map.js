@@ -15,7 +15,6 @@ let busMarkers = new Map();
 let refreshTimer = null;
 let selectedStopId = null;
 
-// Bounding box isola (ampio, include tutta Ischia)
 const ISCHIA_BOUNDS = L.latLngBounds(
   [40.690, 13.850],
   [40.760, 13.960]
@@ -41,6 +40,14 @@ const BUS_ICON = L.divIcon({
   iconSize: [22, 22],
   iconAnchor: [11, 11]
 });
+
+function sameId(a, b) {
+  return a === b || String(a) === String(b) || Number(a) === Number(b);
+}
+
+export function getSelectedStopId() {
+  return selectedStopId;
+}
 
 export function initMap(containerId = 'map') {
   if (map) return map;
@@ -76,7 +83,7 @@ export function renderStops() {
 
   stops.forEach(stop => {
     if (stop.lat == null || stop.lng == null) return;
-    const isSelected = selectedStopId === stop.id;
+    const isSelected = sameId(selectedStopId, stop.id);
     const marker = L.marker([stop.lat, stop.lng], {
       icon: isSelected ? STOP_ICON_SELECTED : STOP_ICON
     });
@@ -92,10 +99,8 @@ export function renderStops() {
     latlngs.push([stop.lat, stop.lng]);
   });
 
-  // Centra la mappa sulle fermate reali
   if (latlngs.length > 0) {
-    const bounds = L.latLngBounds(latlngs);
-    map.fitBounds(bounds.pad(0.12));
+    map.fitBounds(L.latLngBounds(latlngs).pad(0.12));
   } else {
     map.fitBounds(ISCHIA_BOUNDS);
   }
@@ -104,12 +109,12 @@ export function renderStops() {
 export function selectStop(stopId) {
   selectedStopId = stopId;
   stopMarkers.forEach((marker, id) => {
-    marker.setIcon(id === stopId ? STOP_ICON_SELECTED : STOP_ICON);
+    marker.setIcon(sameId(id, stopId) ? STOP_ICON_SELECTED : STOP_ICON);
   });
-  const stop = getStops().find(s => s.id === stopId);
+  const stop = getStops().find(s => sameId(s.id, stopId));
   if (stop && map) {
     map.setView([stop.lat, stop.lng], 15, { animate: true });
-    const m = stopMarkers.get(stopId);
+    const m = stopMarkers.get(stop.id);
     if (m) m.openPopup();
   }
 }
@@ -121,12 +126,13 @@ function buildStopPopup(stop, nearest) {
   if (!nearest) {
     html += `<div class="popup-status muted">Nessun bus tracciato al momento</div>`;
   } else {
-    const km = nearest.distanceKm.toFixed(1);
-    const eta = estimateEtaMinutes(nearest.distanceKm);
+    const m = Math.round(nearest.distanceKm * 1000);
+    const distStr = m < 1000 ? `${m} m` : `${nearest.distanceKm.toFixed(1)} km`;
+    const eta = estimateEtaMinutes(nearest.distanceKm, nearest.bus?.velocita);
     const ageSec = Math.round((Date.now() - new Date(nearest.bus.updated_at).getTime()) / 1000);
     const ageStr = ageSec < 60 ? `${ageSec}s fa` : `${Math.floor(ageSec / 60)} min fa`;
 
-    html += `<div class="popup-eta">Bus a <strong>${km} km</strong>`;
+    html += `<div class="popup-eta">Bus a <strong>${distStr}</strong>`;
     if (eta != null) html += ` · ~${eta} min`;
     html += `</div>`;
     html += `<div class="popup-meta">Ultimo GPS: ${ageStr}</div>`;
@@ -161,9 +167,9 @@ export async function refreshBuses() {
       }
     });
 
-    if (selectedStopId) {
-      const stop = getStops().find(s => s.id === selectedStopId);
-      const marker = stopMarkers.get(selectedStopId);
+    if (selectedStopId != null) {
+      const stop = getStops().find(s => sameId(s.id, selectedStopId));
+      const marker = stop ? stopMarkers.get(stop.id) : null;
       if (stop && marker) {
         const nearest = nearestBus(stop, positions);
         marker.setPopupContent(buildStopPopup(stop, nearest));
@@ -213,8 +219,7 @@ export function showUserPosition(lat, lng) {
 export function recenter() {
   const stops = getStops();
   if (map && stops.length) {
-    const bounds = L.latLngBounds(stops.map(s => [s.lat, s.lng]));
-    map.fitBounds(bounds.pad(0.12), { animate: true });
+    map.fitBounds(L.latLngBounds(stops.map(s => [s.lat, s.lng])).pad(0.12), { animate: true });
   } else if (map) {
     map.fitBounds(ISCHIA_BOUNDS, { animate: true });
   }
