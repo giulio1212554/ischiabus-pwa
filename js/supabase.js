@@ -6,7 +6,12 @@ export function getSupabase() {
   if (!client) {
     if (!window.supabase) throw new Error('Supabase SDK non caricato');
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false }
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storage: window.localStorage
+      }
     });
   }
   return client;
