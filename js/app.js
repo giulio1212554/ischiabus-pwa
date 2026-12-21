@@ -4,8 +4,9 @@
 
 import { STORAGE_KEYS, LINEA } from './config.js';
 import { saveConsenso } from './supabase.js';
-import { loadStops, searchStops, getStopById, nearestStop, nearestBus, estimateEtaMinutes, haversineKm } from './stops.js';
-import { initMap, renderStops, selectStop, startBusRefresh, recenter, showUserPosition, getSelectedStopId, refreshBuses } from './map.js';
+import { getSession, signIn, signUp, signOut, authUserLabel } from './auth.js';
+import { loadStops, searchStops, getStopById, nearestStop, nearestBus, estimateEtaMinutes } from './stops.js';
+import { initMap, renderStops, selectStop, startBusRefresh, showUserPosition, refreshBuses } from './map.js';
 import { startTracking, stopTracking, isCurrentlyTracking, getElapsedSeconds, on as onTracking } from './tracking.js';
 
 function getAnonId() {
@@ -20,7 +21,11 @@ function getAnonId() {
 }
 const ANON_ID = getAnonId();
 
+let currentUser = null;
+let authMode = 'login'; // login | register
+
 const screens = {
+  auth: document.getElementById('screen-auth'),
   consent: document.getElementById('screen-consent'),
   map: document.getElementById('screen-map'),
   track: document.getElementById('screen-track'),
@@ -38,9 +43,14 @@ function showScreen(name) {
   if (name === 'map') {
     setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
   }
+  if (name === 'settings') {
+    const el = document.getElementById('settings-email');
+    if (el) el.textContent = authUserLabel(currentUser) || '—';
+  }
 }
 
-function initConsent() {
+/** Dopo login: consenso se manca, altrimenti mappa */
+function continueAfterAuth() {
   const consenso = localStorage.getItem(STORAGE_KEYS.CONSENSO);
   if (consenso === null) {
     showScreen('consent');
@@ -48,7 +58,117 @@ function initConsent() {
     showScreen('map');
     bootMap();
   }
+}
 
+async function bootstrap() {
+  try {
+    const session = await getSession();
+    if (session?.user) {
+      currentUser = session.user;
+      continueAfterAuth();
+    } else {
+      showScreen('auth');
+    }
+  } catch (e) {
+    console.warn('[auth] session', e);
+    showScreen('auth');
+  }
+}
+
+function setAuthError(msg) {
+  const err = document.getElementById('auth-error');
+  const ok = document.getElementById('auth-ok');
+  if (ok) { ok.classList.add('hidden'); ok.textContent = ''; }
+  if (!err) return;
+  if (!msg) {
+    err.classList.add('hidden');
+    err.textContent = '';
+  } else {
+    err.textContent = msg;
+    err.classList.remove('hidden');
+  }
+}
+
+function setAuthOk(msg) {
+  const err = document.getElementById('auth-error');
+  const ok = document.getElementById('auth-ok');
+  if (err) { err.classList.add('hidden'); err.textContent = ''; }
+  if (!ok) return;
+  ok.textContent = msg;
+  ok.classList.remove('hidden');
+}
+
+function initAuthUI() {
+  document.querySelectorAll('.auth-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      authMode = tab.dataset.mode || 'login';
+      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const btn = document.getElementById('auth-submit');
+      if (btn) btn.textContent = authMode === 'register' ? 'Registrati' : 'Accedi';
+      const pwd = document.getElementById('auth-password');
+      if (pwd) pwd.autocomplete = authMode === 'register' ? 'new-password' : 'current-password';
+      setAuthError('');
+      setAuthOk('');
+    });
+  });
+
+  document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('auth-email')?.value?.trim() || '';
+    const password = document.getElementById('auth-password')?.value || '';
+    const btn = document.getElementById('auth-submit');
+    if (!email || password.length < 6) {
+      setAuthError('Inserisci email e password (min. 6 caratteri).');
+      return;
+    }
+    setAuthError('');
+    setAuthOk('');
+    if (btn) { btn.disabled = true; btn.textContent = 'Attendi…'; }
+
+    try {
+      if (authMode === 'register') {
+        const data = await signUp(email, password);
+        // Se conferma email attiva, session può essere null
+        if (data.session?.user) {
+          currentUser = data.session.user;
+          continueAfterAuth();
+        } else if (data.user) {
+          setAuthOk('Account creato. Se richiesto, conferma l’email poi effettua l’accesso.');
+          authMode = 'login';
+          document.querySelectorAll('.auth-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.mode === 'login');
+          });
+          if (btn) btn.textContent = 'Accedi';
+        } else {
+          setAuthError('Registrazione non completata. Riprova.');
+        }
+      } else {
+        const data = await signIn(email, password);
+        currentUser = data.user;
+        continueAfterAuth();
+      }
+    } catch (err) {
+      const msg = err?.message || 'Errore di autenticazione';
+      if (/Invalid login credentials/i.test(msg)) {
+        setAuthError('Email o password non corretti.');
+      } else if (/already registered/i.test(msg)) {
+        setAuthError('Email già registrata. Usa Accedi.');
+      } else if (/Email not confirmed/i.test(msg)) {
+        setAuthError('Conferma prima l’email, poi accedi.');
+      } else {
+        setAuthError(msg);
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = authMode === 'register' ? 'Registrati' : 'Accedi';
+      }
+    }
+  });
+}
+
+function initConsent() {
   document.getElementById('btn-consent-yes')?.addEventListener('click', async () => {
     localStorage.setItem(STORAGE_KEYS.CONSENSO, 'true');
     try { await saveConsenso(ANON_ID, true); } catch (_) {}
@@ -74,7 +194,7 @@ async function bootMap() {
   await loadStops();
   renderStops();
   startBusRefresh();
-  // GPS utente → fermata più vicina
+  // Solo dopo login: GPS → fermata più vicina
   locateNearestStop();
 }
 
@@ -142,33 +262,19 @@ function openStopDetail(stop, userDistanceM) {
   if (!sheet) return;
   document.getElementById('sheet-stop-name').textContent = stop.nome || 'Fermata';
 
-  // meta: distanza utente se nota
-  let meta = document.getElementById('sheet-meta');
-  if (!meta) {
-    meta = document.createElement('div');
-    meta.id = 'sheet-meta';
-    meta.className = 'meta';
-    const h2 = document.getElementById('sheet-stop-name');
-    h2?.insertAdjacentElement('afterend', meta);
+  const meta = document.getElementById('sheet-meta');
+  if (meta) {
+    meta.textContent = userDistanceM != null
+      ? `Linea ${LINEA} · a ${userDistanceM} m da te`
+      : `Linea ${LINEA}`;
   }
-  meta.textContent = userDistanceM != null
-    ? `Linea ${LINEA} · a ${userDistanceM} m da te`
-    : `Linea ${LINEA}`;
 
-  // live bus info
-  let live = document.getElementById('sheet-live');
-  if (!live) {
-    live = document.createElement('div');
-    live.id = 'sheet-live';
-    live.className = 'meta';
-    meta.insertAdjacentElement('afterend', live);
-  }
-  live.textContent = 'Aggiornamento…';
+  const live = document.getElementById('sheet-live');
+  if (live) live.textContent = 'Aggiornamento…';
 
   sheet.classList.add('open');
   sheet.dataset.stopId = String(stop.id);
 
-  // Aggiorna ogni 1 secondo mentre il sheet è aperto
   if (sheetRefreshTimer) clearInterval(sheetRefreshTimer);
   const tick = async () => {
     if (!sheet.classList.contains('open')) {
@@ -178,11 +284,11 @@ function openStopDetail(stop, userDistanceM) {
     }
     try {
       await refreshBuses();
-      // refreshBuses aggiorna i popup; leggiamo di nuovo nearest
       const { fetchPosizioniBus } = await import('./supabase.js');
       const { POSITION_MAX_AGE_SEC } = await import('./config.js');
       const positions = await fetchPosizioniBus(LINEA, POSITION_MAX_AGE_SEC);
       const n = nearestBus(stop, positions);
+      if (!live) return;
       if (!n) {
         live.textContent = 'Nessun bus tracciato al momento';
       } else {
@@ -196,7 +302,7 @@ function openStopDetail(stop, userDistanceM) {
           ` · GPS ${ageSec}s fa`;
       }
     } catch (_) {
-      live.textContent = 'Nessun bus tracciato al momento';
+      if (live) live.textContent = 'Nessun bus tracciato al momento';
     }
   };
   tick();
@@ -211,7 +317,6 @@ document.getElementById('sheet-close')?.addEventListener('click', () => {
   }
 });
 
-// click fermata sulla mappa
 window.addEventListener('stop-selected', (e) => {
   if (e.detail) openStopDetail(e.detail);
 });
@@ -226,6 +331,10 @@ function initTrackingUI() {
   let timerInterval = null;
 
   btnStart?.addEventListener('click', async () => {
+    if (!currentUser) {
+      showScreen('auth');
+      return;
+    }
     const consenso = localStorage.getItem(STORAGE_KEYS.CONSENSO);
     if (consenso !== 'true') {
       alert('Per tracciare devi prima accettare di aiutare. Vai in Impostazioni.');
@@ -270,7 +379,6 @@ function initTrackingUI() {
     showUserPosition(coords.latitude, coords.longitude);
     const near = nearestStop(coords.latitude, coords.longitude);
     if (near) {
-      // aggiorna hint sulla schermata tracking se presente
       const hint = document.querySelector('#track-active .hint');
       if (hint) {
         hint.textContent = `Fermata più vicina: ${near.stop.nome} (${near.distanceM} m). Posizione anonima.`;
@@ -292,11 +400,25 @@ function initSettings() {
       }
     });
   }
+
+  document.getElementById('btn-logout')?.addEventListener('click', async () => {
+    try {
+      if (isCurrentlyTracking()) await stopTracking(ANON_ID, 'logout');
+      await signOut();
+    } catch (_) {}
+    currentUser = null;
+    mapReady = false;
+    showScreen('auth');
+  });
 }
 
 function initNav() {
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (!currentUser) {
+        showScreen('auth');
+        return;
+      }
       const screen = btn.dataset.screen;
       if (screen) showScreen(screen);
       if (screen === 'map' && !mapReady) bootMap();
@@ -313,10 +435,12 @@ function registerSW() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initAuthUI();
   initConsent();
   initSearch();
   initTrackingUI();
   initSettings();
   initNav();
   registerSW();
+  bootstrap();
 });
