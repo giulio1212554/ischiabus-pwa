@@ -4,21 +4,17 @@
 
 import { MAP_CENTER, MAP_ZOOM, LINEA, BUS_REFRESH_MS, POSITION_MAX_AGE_SEC } from './config.js';
 import { fetchPosizioniBus } from './supabase.js';
-import { getStops, nearestBus, estimateEtaMinutes } from './stops.js';
+import { getStops, nearestBus, estimateEtaMinutes, haversineKm } from './stops.js';
 
 let map = null;
 let stopLayer = null;
 let busLayer = null;
 let userMarker = null;
-let stopMarkers = new Map();
-let busMarkers = new Map();
+let stopMarkers = new Map(); // id → marker
+let busMarkers = new Map();  // codice_anonimo → marker
 let refreshTimer = null;
 let selectedStopId = null;
-
-const ISCHIA_BOUNDS = L.latLngBounds(
-  [40.690, 13.850],
-  [40.760, 13.960]
-);
+let routeLine = null;
 
 const STOP_ICON = L.divIcon({
   className: '',
@@ -41,29 +37,21 @@ const BUS_ICON = L.divIcon({
   iconAnchor: [11, 11]
 });
 
-function sameId(a, b) {
-  return a === b || String(a) === String(b) || Number(a) === Number(b);
-}
-
-export function getSelectedStopId() {
-  return selectedStopId;
-}
-
+/**
+ * Inizializza la mappa
+ */
 export function initMap(containerId = 'map') {
   if (map) return map;
 
   map = L.map(containerId, {
     zoomControl: false,
-    attributionControl: false,
-    maxBounds: ISCHIA_BOUNDS.pad(0.15),
-    maxBoundsViscosity: 0.6,
-    minZoom: 11
-  }).setView(MAP_CENTER, 12);
+    attributionControl: true
+  }).setView(MAP_CENTER, MAP_ZOOM);
 
-  L.tileLayer(
-    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 16, attribution: '' }
-  ).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© OpenStreetMap'
+  }).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -73,17 +61,17 @@ export function initMap(containerId = 'map') {
   return map;
 }
 
+/**
+ * Disegna le fermate
+ */
 export function renderStops() {
   if (!map || !stopLayer) return;
   stopLayer.clearLayers();
   stopMarkers.clear();
 
   const stops = getStops();
-  const latlngs = [];
-
   stops.forEach(stop => {
-    if (stop.lat == null || stop.lng == null) return;
-    const isSelected = sameId(selectedStopId, stop.id);
+    const isSelected = selectedStopId === stop.id;
     const marker = L.marker([stop.lat, stop.lng], {
       icon: isSelected ? STOP_ICON_SELECTED : STOP_ICON
     });
@@ -96,25 +84,21 @@ export function renderStops() {
 
     marker.addTo(stopLayer);
     stopMarkers.set(stop.id, marker);
-    latlngs.push([stop.lat, stop.lng]);
   });
-
-  if (latlngs.length > 0) {
-    map.fitBounds(L.latLngBounds(latlngs).pad(0.12));
-  } else {
-    map.fitBounds(ISCHIA_BOUNDS);
-  }
 }
 
+/**
+ * Seleziona una fermata (evidenzia + centra)
+ */
 export function selectStop(stopId) {
   selectedStopId = stopId;
   stopMarkers.forEach((marker, id) => {
-    marker.setIcon(sameId(id, stopId) ? STOP_ICON_SELECTED : STOP_ICON);
+    marker.setIcon(id === stopId ? STOP_ICON_SELECTED : STOP_ICON);
   });
-  const stop = getStops().find(s => sameId(s.id, stopId));
+  const stop = getStops().find(s => s.id === stopId);
   if (stop && map) {
-    map.setView([stop.lat, stop.lng], 15, { animate: true });
-    const m = stopMarkers.get(stop.id);
+    map.setView([stop.lat, stop.lng], 16, { animate: true });
+    const m = stopMarkers.get(stopId);
     if (m) m.openPopup();
   }
 }
@@ -126,16 +110,18 @@ function buildStopPopup(stop, nearest) {
   if (!nearest) {
     html += `<div class="popup-status muted">Nessun bus tracciato al momento</div>`;
   } else {
-    const m = Math.round(nearest.distanceKm * 1000);
-    const distStr = m < 1000 ? `${m} m` : `${nearest.distanceKm.toFixed(1)} km`;
-    const eta = estimateEtaMinutes(nearest.distanceKm, nearest.bus?.velocita);
+    const km = nearest.distanceKm.toFixed(1);
+    const eta = estimateEtaMinutes(nearest.distanceKm);
     const ageSec = Math.round((Date.now() - new Date(nearest.bus.updated_at).getTime()) / 1000);
     const ageStr = ageSec < 60 ? `${ageSec}s fa` : `${Math.floor(ageSec / 60)} min fa`;
 
-    html += `<div class="popup-eta">Bus a <strong>${distStr}</strong>`;
+    html += `<div class="popup-eta">Bus a <strong>${km} km</strong>`;
     if (eta != null) html += ` · ~${eta} min`;
     html += `</div>`;
     html += `<div class="popup-meta">Ultimo GPS: ${ageStr}</div>`;
+    if (ageSec > 60) {
+      html += `<div class="popup-status warn">Dati non freschi</div>`;
+    }
   }
   html += `</div>`;
   return html;
@@ -167,31 +153,32 @@ export async function refreshBuses() {
       }
     });
 
-    if (selectedStopId != null) {
-      const stop = getStops().find(s => sameId(s.id, selectedStopId));
-      const marker = stop ? stopMarkers.get(stop.id) : null;
+    if (selectedStopId) {
+      const stop = getStops().find(s => s.id === selectedStopId);
+      const marker = stopMarkers.get(selectedStopId);
       if (stop && marker) {
         const nearest = nearestBus(stop, positions);
         marker.setPopupContent(buildStopPopup(stop, nearest));
       }
     }
 
-    updateBusStatusBadge(positions.length);
+    const status = document.getElementById('bus-status');
+    if (status) {
+      if (positions.length === 0) {
+        status.textContent = 'Nessun bus in tracciamento';
+        status.className = 'bus-status empty';
+      } else {
+        status.textContent = `${positions.length} bus attivi`;
+        status.className = 'bus-status active';
+      }
+    }
   } catch (e) {
-    console.warn('[map] refreshBuses:', e.message);
-    updateBusStatusBadge(0);
-  }
-}
-
-function updateBusStatusBadge(count) {
-  const el = document.getElementById('bus-status');
-  if (!el) return;
-  if (count <= 0) {
-    el.textContent = 'Nessun bus tracciato';
-    el.className = 'bus-status empty';
-  } else {
-    el.textContent = `${count} bus in movimento`;
-    el.className = 'bus-status active';
+    console.warn('[map] refreshBuses', e);
+    const status = document.getElementById('bus-status');
+    if (status) {
+      status.textContent = 'Errore caricamento bus';
+      status.className = 'bus-status error';
+    }
   }
 }
 
@@ -217,14 +204,38 @@ export function showUserPosition(lat, lng) {
 }
 
 export function recenter() {
-  const stops = getStops();
-  if (map && stops.length) {
-    map.fitBounds(L.latLngBounds(stops.map(s => [s.lat, s.lng])).pad(0.12), { animate: true });
-  } else if (map) {
-    map.fitBounds(ISCHIA_BOUNDS, { animate: true });
-  }
+  if (map) map.setView(MAP_CENTER, MAP_ZOOM, { animate: true });
 }
 
 export function getMap() {
   return map;
+}
+
+/**
+ * Mostra percorso a piedi (linea) da utente a fermata e adatta la vista
+ */
+export function showRouteToStop(fromLat, fromLng, toLat, toLng, stopId) {
+  if (!map) return;
+
+  if (routeLine) {
+    map.removeLayer(routeLine);
+    routeLine = null;
+  }
+
+  routeLine = L.polyline(
+    [[fromLat, fromLng], [toLat, toLng]],
+    {
+      color: '#22c55e',
+      weight: 5,
+      opacity: 0.85,
+      dashArray: '10 8',
+      lineCap: 'round'
+    }
+  ).addTo(map);
+
+  showUserPosition(fromLat, fromLng);
+  if (stopId != null) selectStop(stopId);
+
+  const bounds = L.latLngBounds([[fromLat, fromLng], [toLat, toLng]]);
+  map.fitBounds(bounds.pad(0.25), { animate: true, maxZoom: 17 });
 }
