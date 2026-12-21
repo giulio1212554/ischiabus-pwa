@@ -10,11 +10,10 @@ let map = null;
 let stopLayer = null;
 let busLayer = null;
 let userMarker = null;
-let stopMarkers = new Map(); // id → marker
-let busMarkers = new Map();  // codice_anonimo → marker
+let stopMarkers = new Map();
+let busMarkers = new Map();
 let refreshTimer = null;
 let selectedStopId = null;
-let routeLine = null;
 
 const STOP_ICON = L.divIcon({
   className: '',
@@ -37,9 +36,6 @@ const BUS_ICON = L.divIcon({
   iconAnchor: [11, 11]
 });
 
-/**
- * Inizializza la mappa
- */
 export function initMap(containerId = 'map') {
   if (map) return map;
 
@@ -61,9 +57,6 @@ export function initMap(containerId = 'map') {
   return map;
 }
 
-/**
- * Disegna le fermate
- */
 export function renderStops() {
   if (!map || !stopLayer) return;
   stopLayer.clearLayers();
@@ -87,9 +80,6 @@ export function renderStops() {
   });
 }
 
-/**
- * Seleziona una fermata (evidenzia + centra)
- */
 export function selectStop(stopId) {
   selectedStopId = stopId;
   stopMarkers.forEach((marker, id) => {
@@ -209,33 +199,4 @@ export function recenter() {
 
 export function getMap() {
   return map;
-}
-
-/**
- * Mostra percorso a piedi (linea) da utente a fermata e adatta la vista
- */
-export function showRouteToStop(fromLat, fromLng, toLat, toLng, stopId) {
-  if (!map) return;
-
-  if (routeLine) {
-    map.removeLayer(routeLine);
-    routeLine = null;
-  }
-
-  routeLine = L.polyline(
-    [[fromLat, fromLng], [toLat, toLng]],
-    {
-      color: '#22c55e',
-      weight: 5,
-      opacity: 0.85,
-      dashArray: '10 8',
-      lineCap: 'round'
-    }
-  ).addTo(map);
-
-  showUserPosition(fromLat, fromLng);
-  if (stopId != null) selectStop(stopId);
-
-  const bounds = L.latLngBounds([[fromLat, fromLng], [toLat, toLng]]);
-  map.fitBounds(bounds.pad(0.25), { animate: true, maxZoom: 17 });
 }
