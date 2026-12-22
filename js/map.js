@@ -48,9 +48,9 @@ export function initMap(containerId = 'map') {
     attributionControl: true
   }).setView(MAP_CENTER, MAP_ZOOM);
 
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; OSM &copy; CARTO'
+    attribution: '&copy; OpenStreetMap'
   }).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
