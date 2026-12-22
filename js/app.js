@@ -153,7 +153,7 @@ function initConsent() {
   const no = document.getElementById('btn-consent-no');
   const toggle = document.getElementById('consent-toggle');
 
-  const done = localStorage.getItem(STORAGE_KEYS.CONSENT);
+  const done = localStorage.getItem(STORAGE_KEYS.CONSENSO);
   if (done) {
     showScreen('map');
   } else if (screens.consent) {
@@ -161,21 +161,21 @@ function initConsent() {
   }
 
   yes?.addEventListener('click', async () => {
-    localStorage.setItem(STORAGE_KEYS.CONSENT, 'yes');
-    try { await saveConsenso({ codice_anonimo: ANON_ID, consenso: true }); } catch (_) {}
+    localStorage.setItem(STORAGE_KEYS.CONSENSO, 'true');
+    try { await saveConsenso(ANON_ID, true); } catch (_) {}
     if (toggle) toggle.checked = true;
     showScreen('map');
   });
   no?.addEventListener('click', () => {
-    localStorage.setItem(STORAGE_KEYS.CONSENT, 'no');
+    localStorage.setItem(STORAGE_KEYS.CONSENSO, 'false');
     if (toggle) toggle.checked = false;
     showScreen('map');
   });
   toggle?.addEventListener('change', async () => {
-    localStorage.setItem(STORAGE_KEYS.CONSENT, toggle.checked ? 'yes' : 'no');
-    try { await saveConsenso({ codice_anonimo: ANON_ID, consenso: !!toggle.checked }); } catch (_) {}
+    localStorage.setItem(STORAGE_KEYS.CONSENSO, toggle.checked ? 'true' : 'false');
+    try { await saveConsenso(ANON_ID, !!toggle.checked); } catch (_) {}
   });
-  if (toggle) toggle.checked = localStorage.getItem(STORAGE_KEYS.CONSENT) === 'yes';
+  if (toggle) toggle.checked = localStorage.getItem(STORAGE_KEYS.CONSENSO) === 'true';
 }
 
 function initSearch() {
@@ -302,13 +302,49 @@ function openStopDetail(stop, userDistanceM) {
   sheetRefreshTimer = setInterval(tick, 4000);
 }
 
+const NEAR_TRACK_M = 150;
+
+async function isNearBusOrStop() {
+  if (!lastUserPos) return { ok: false, reason: 'Attiva la posizione GPS per tracciare.' };
+  const nearStop = nearestStop(lastUserPos.lat, lastUserPos.lng);
+  if (nearStop && nearStop.distanceM != null && nearStop.distanceM <= NEAR_TRACK_M) {
+    return { ok: true, label: nearStop.stop?.nome || 'fermata' };
+  }
+  if (nearStop?.stop) {
+    const { haversineKm } = requireStopsHaversine();
+    const dM = Math.round(haversineKm(lastUserPos.lat, lastUserPos.lng, nearStop.stop.lat, nearStop.stop.lng) * 1000);
+    if (dM <= NEAR_TRACK_M) return { ok: true, label: nearStop.stop.nome };
+  }
+  try {
+    const { fetchPosizioniBus } = await import('./supabase.js');
+    const { POSITION_MAX_AGE_SEC, LINEA: L } = await import('./config.js');
+    const positions = await fetchPosizioniBus(L, POSITION_MAX_AGE_SEC);
+    const { haversineKm } = requireStopsHaversine();
+    for (const p of positions || []) {
+      const dM = Math.round(haversineKm(lastUserPos.lat, lastUserPos.lng, p.lat, p.lng) * 1000);
+      if (dM <= NEAR_TRACK_M) return { ok: true, label: 'bus in zona' };
+    }
+  } catch (_) {}
+  return { ok: false, reason: 'Devi essere entro 150 m da un bus o una fermata per tracciare.' };
+}
+
 function initTrackingUI() {
   const idle = document.getElementById('track-idle');
   const active = document.getElementById('track-active');
   const timerEl = document.getElementById('track-timer');
+  const errEl = document.getElementById('track-near-error');
 
   document.getElementById('btn-start-track')?.addEventListener('click', async () => {
     if (!currentUser) { updateTrackGate(); return; }
+    errEl?.classList.add('hidden');
+    const near = await isNearBusOrStop();
+    if (!near.ok) {
+      if (errEl) {
+        errEl.textContent = near.reason || 'Troppo lontano da bus o fermata.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
     try { await startTracking(ANON_ID); } catch (e) { console.warn(e); }
     idle?.classList.add('hidden');
     active?.classList.remove('hidden');
@@ -318,6 +354,10 @@ function initTrackingUI() {
     active?.classList.add('hidden');
     idle?.classList.remove('hidden');
     if (timerEl) timerEl.textContent = '00:00';
+  });
+
+  document.getElementById('btn-cta-track')?.addEventListener('click', () => {
+    showScreen('track');
   });
 
   onTracking('onTick', (sec) => {
@@ -394,7 +434,7 @@ async function bootstrap() {
   refreshAccountUI();
   updateTrackGate();
 
-  if (localStorage.getItem(STORAGE_KEYS.CONSENT)) {
+  if (localStorage.getItem(STORAGE_KEYS.CONSENSO)) {
     showScreen('map');
   }
 }
