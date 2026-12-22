@@ -1,5 +1,5 @@
 // ============================================================
-// IschiaBus – Application bootstrap
+// IschiaBus – Application bootstrap (one-page + hamburger)
 // ============================================================
 
 import { STORAGE_KEYS, LINEA } from './config.js';
@@ -37,21 +37,36 @@ let sheetRefreshTimer = null;
 
 const screens = {
   consent: document.getElementById('screen-consent'),
-  map: document.getElementById('screen-map'),
-  track: document.getElementById('screen-track'),
-  settings: document.getElementById('screen-settings')
+  map: document.getElementById('screen-map')
 };
 
+function openMenu() {
+  document.getElementById('menu-drawer')?.classList.add('open');
+  const bd = document.getElementById('menu-backdrop');
+  if (bd) bd.hidden = false;
+  document.getElementById('menu-drawer')?.setAttribute('aria-hidden', 'false');
+  updateTrackGate();
+  refreshAccountUI();
+}
+
+function closeMenu() {
+  document.getElementById('menu-drawer')?.classList.remove('open');
+  const bd = document.getElementById('menu-backdrop');
+  if (bd) bd.hidden = true;
+  document.getElementById('menu-drawer')?.setAttribute('aria-hidden', 'true');
+}
+
 function showScreen(name) {
-  Object.entries(screens).forEach(([k, el]) => {
-    if (el) el.classList.toggle('active', k === name);
-  });
-  document.querySelectorAll('.nav-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.screen === name);
-  });
-  if (name === 'track') updateTrackGate();
-  if (name === 'settings') refreshAccountUI();
-  if (name === 'map') setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
+  if (name === 'consent') {
+    screens.consent?.classList.add('active');
+    return;
+  }
+  screens.consent?.classList.remove('active');
+  screens.map?.classList.add('active');
+  if (name === 'track' || name === 'settings') {
+    openMenu();
+  }
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
 }
 
 function updateTrackGate() {
@@ -145,7 +160,10 @@ function initAuthUI() {
     updateTrackGate();
   });
 
-  document.getElementById('btn-go-login')?.addEventListener('click', () => showScreen('settings'));
+  document.getElementById('btn-go-login')?.addEventListener('click', () => {
+    openMenu();
+    document.getElementById('account-card')?.scrollIntoView({ behavior: 'smooth' });
+  });
 }
 
 function initConsent() {
@@ -357,7 +375,7 @@ function initTrackingUI() {
   });
 
   document.getElementById('btn-cta-track')?.addEventListener('click', () => {
-    showScreen('track');
+    openMenu();
   });
 
   onTracking('onTick', (sec) => {
@@ -375,9 +393,10 @@ function initTrackingUI() {
 function initSettings() {}
 
 function initNav() {
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.addEventListener('click', () => showScreen(btn.dataset.screen));
-  });
+  document.getElementById('btn-menu')?.addEventListener('click', openMenu);
+  document.getElementById('btn-menu-close')?.addEventListener('click', closeMenu);
+  document.getElementById('menu-backdrop')?.addEventListener('click', closeMenu);
+
   document.getElementById('sheet-close')?.addEventListener('click', () => {
     document.getElementById('stop-sheet')?.classList.remove('open');
     if (sheetRefreshTimer) { clearInterval(sheetRefreshTimer); sheetRefreshTimer = null; }
@@ -434,8 +453,11 @@ async function bootstrap() {
   refreshAccountUI();
   updateTrackGate();
 
+  screens.map?.classList.add('active');
   if (localStorage.getItem(STORAGE_KEYS.CONSENSO)) {
-    showScreen('map');
+    screens.consent?.classList.remove('active');
+  } else if (screens.consent) {
+    screens.consent.classList.add('active');
   }
 }
 
