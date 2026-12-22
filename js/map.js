@@ -22,6 +22,7 @@ let navRouteCoords = [];
 let navWatchId = null;
 let navHeading = 0;
 let lastNavPos = null;
+let hasCenteredOnUser = false;
 
 const STOP_ICON = L.divIcon({
   className: '',
@@ -85,12 +86,11 @@ export function renderStops() {
   stopMarkers.clear();
 
   getStops().forEach(stop => {
+    if (stop.lat == null || stop.lng == null) return;
     const marker = L.marker([stop.lat, stop.lng], {
       icon: selectedStopId === stop.id ? STOP_ICON_SELECTED : STOP_ICON
     });
-    marker.bindPopup(buildStopPopup(stop, null));
     marker.on('click', () => {
-      selectStop(stop.id);
       window.dispatchEvent(new CustomEvent('stop-selected', { detail: stop }));
     });
     marker.addTo(stopLayer);
@@ -103,18 +103,15 @@ export function selectStop(stopId) {
   stopMarkers.forEach((marker, id) => {
     marker.setIcon(id === stopId ? STOP_ICON_SELECTED : STOP_ICON);
   });
-  const stop = getStops().find(s => s.id === stopId);
-  if (stop && map && !navActive) {
+  const stop = getStops().find(s => s.id === stopId || String(s.id) === String(stopId));
+  if (stop && map) {
     map.setView([stop.lat, stop.lng], 16, { animate: true });
   }
 }
 
 function buildStopPopup(stop, nearest) {
   let html = `<div class="popup-stop"><strong>${stop.nome || 'Fermata'}</strong>`;
-  html += `<div class="popup-meta">Linea ${LINEA}</div>`;
-  if (!nearest) {
-    html += `<div class="popup-status muted">Nessun bus tracciato al momento</div>`;
-  } else {
+  if (nearest) {
     const km = nearest.distanceKm.toFixed(1);
     const eta = estimateEtaMinutes(nearest.distanceKm);
     html += `<div class="popup-eta">Bus a <strong>${km} km</strong>`;
@@ -139,6 +136,7 @@ export async function refreshBuses() {
     });
 
     positions.forEach(p => {
+      if (p.lat == null || p.lng == null) return;
       if (busMarkers.has(p.codice_anonimo)) {
         busMarkers.get(p.codice_anonimo).setLatLng([p.lat, p.lng]);
       } else {
@@ -180,23 +178,42 @@ export function startBusRefresh() {
 
 export function showUserPosition(lat, lng, heading) {
   if (!map) return;
+  if (lat == null || lng == null || Number.isNaN(lat) || Number.isNaN(lng)) return;
   if (heading != null && !Number.isNaN(heading)) navHeading = heading;
 
-  if (userMarker) {
-    userMarker.setLatLng([lat, lng]);
-    if (navActive) userMarker.setIcon(userNavIcon(navHeading));
-  } else {
-    userMarker = L.marker([lat, lng], {
-      icon: navActive ? userNavIcon(navHeading) : L.divIcon({
+  const icon = navActive
+    ? userNavIcon(navHeading)
+    : L.divIcon({
         className: '',
         html: '<div class="marker-user"></div>',
         iconSize: [16, 16],
         iconAnchor: [8, 8]
-      }),
-      zIndexOffset: 2000
+      });
+
+  if (userMarker) {
+    userMarker.setLatLng([lat, lng]);
+    if (navActive) userMarker.setIcon(icon);
+  } else {
+    userMarker = L.marker([lat, lng], {
+      icon,
+      zIndexOffset: 2000,
+      interactive: false
     }).addTo(map);
   }
+
+  // Prima posizione: centra la mappa sull'utente
+  if (!hasCenteredOnUser && !navActive) {
+    hasCenteredOnUser = true;
+    try {
+      map.setView([lat, lng], Math.max(map.getZoom(), 15), { animate: true });
+    } catch (_) {}
+  }
+
   lastNavPos = { lat, lng };
+}
+
+export function resetUserCenterFlag() {
+  hasCenteredOnUser = false;
 }
 
 export function clearRoute() {
@@ -218,158 +235,121 @@ export async function showRouteToStop(fromLat, fromLng, toLat, toLng, stopId) {
       const route = data.routes[0];
       const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
       navRouteCoords = coords;
-
       L.polyline(coords, {
-        color: '#ffffff', weight: 10, opacity: 0.9, lineCap: 'round', lineJoin: 'round'
+        color: '#0B5C8C',
+        weight: 5,
+        opacity: 0.9,
+        lineJoin: 'round'
       }).addTo(routeLayer);
-
-      L.polyline(coords, {
-        color: '#1a73e8', weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round'
-      }).addTo(routeLayer);
-
-      showUserPosition(fromLat, fromLng);
-      if (stopId != null) selectStop(stopId);
-
-      const bounds = L.latLngBounds(coords);
-      map.fitBounds(bounds.pad(0.15), { animate: true, maxZoom: 17 });
-
+      try {
+        map.fitBounds(L.latLngBounds(coords), { padding: [60, 60] });
+      } catch (_) {}
       return {
-        distanceM: Math.round(route.distance),
-        durationMin: Math.max(1, Math.round(route.duration / 60)),
-        steps: (route.legs || []).flatMap(leg =>
-          (leg.steps || []).map(s => {
-            const dist = s.distance != null ? Math.round(s.distance) + ' m' : '';
-            const road = s.name || '';
-            const man = s.maneuver?.type || '';
-            return [man, road, dist].filter(Boolean).join(' · ');
-          })
-        ).slice(0, 15)
+        distanceM: route.distance,
+        durationS: route.duration,
+        coords
       };
     }
   } catch (e) {
-    console.warn('[map] OSRM', e);
+    console.warn('[route]', e);
   }
 
-  const line = L.polyline([[fromLat, fromLng], [toLat, toLng]], {
-    color: '#1a73e8', weight: 5, dashArray: '8 6'
-  }).addTo(routeLayer);
-  map.fitBounds(line.getBounds().pad(0.2));
-  const distM = Math.round(haversineKm(fromLat, fromLng, toLat, toLng) * 1000);
-  return {
-    distanceM: distM,
-    durationMin: Math.max(1, Math.round(distM / 80)),
-    steps: ['Cammina verso la fermata']
-  };
+  // Fallback linea retta
+  const coords = [[fromLat, fromLng], [toLat, toLng]];
+  navRouteCoords = coords;
+  L.polyline(coords, { color: '#0B5C8C', weight: 4, dashArray: '6 8' }).addTo(routeLayer);
+  const dKm = haversineKm(fromLat, fromLng, toLat, toLng);
+  return { distanceM: dKm * 1000, durationS: (dKm * 1000) / 1.3, coords };
 }
 
 export async function startNavigation(stop) {
-  if (!map || !stop) return null;
-  navTarget = stop;
+  if (!stop || stop.lat == null) return;
   navActive = true;
+  navTarget = stop;
 
-  document.getElementById('stop-sheet')?.classList.remove('open');
+  let fromLat = lastNavPos?.lat;
+  let fromLng = lastNavPos?.lng;
 
-  let overlay = document.getElementById('nav-overlay');
-  if (!overlay) {
-    overlay = document.createElement('div');
-    overlay.id = 'nav-overlay';
-    overlay.innerHTML = `
-      <div class="nav-top">
-        <div class="nav-dist" id="nav-dist">—</div>
-        <div class="nav-eta" id="nav-eta">Verso fermata</div>
-      </div>
-      <button type="button" id="nav-exit" class="nav-exit">Esci</button>
-    `;
-    document.getElementById('screen-map')?.appendChild(overlay);
-    document.getElementById('nav-exit')?.addEventListener('click', stopNavigation);
+  if (fromLat == null && navigator.geolocation) {
+    try {
+      const pos = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 12000
+        });
+      });
+      fromLat = pos.coords.latitude;
+      fromLng = pos.coords.longitude;
+      showUserPosition(fromLat, fromLng);
+    } catch (_) {}
   }
-  overlay.classList.add('active');
 
-  const pos = await new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      p => resolve(p),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  });
-
-  const fromLat = pos?.coords?.latitude ?? MAP_CENTER[0];
-  const fromLng = pos?.coords?.longitude ?? MAP_CENTER[1];
+  if (fromLat == null) {
+    alert('Attiva la posizione per le indicazioni.');
+    navActive = false;
+    return;
+  }
 
   const info = await showRouteToStop(fromLat, fromLng, stop.lat, stop.lng, stop.id);
-  updateNavHud(info?.distanceM, info?.durationMin, stop.nome);
+  const overlay = document.getElementById('nav-overlay');
+  if (overlay) overlay.classList.add('active');
 
-  map.setZoom(17, { animate: false });
-  centerThirdPerson(fromLat, fromLng, navHeading);
+  const distEl = document.getElementById('nav-dist');
+  const etaEl = document.getElementById('nav-eta');
+  if (info && distEl) {
+    const m = Math.round(info.distanceM);
+    distEl.textContent = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
+  }
+  if (info && etaEl) {
+    const min = Math.max(1, Math.round((info.durationS || 0) / 60));
+    etaEl.textContent = `~${min} min a piedi`;
+  }
 
-  if (navWatchId != null) navigator.geolocation.clearWatch(navWatchId);
+  if (navWatchId != null) {
+    try { navigator.geolocation.clearWatch(navWatchId); } catch (_) {}
+  }
   navWatchId = navigator.geolocation.watchPosition(
     (p) => {
-      if (!navActive) return;
       const lat = p.coords.latitude;
       const lng = p.coords.longitude;
       const heading = p.coords.heading;
       if (heading != null && heading >= 0) navHeading = heading;
-
       showUserPosition(lat, lng, navHeading);
       centerThirdPerson(lat, lng, navHeading);
-
-      if (navTarget) {
-        const dKm = haversineKm(lat, lng, navTarget.lat, navTarget.lng);
-        const dM = Math.round(dKm * 1000);
-        const min = Math.max(1, Math.round(dM / 80));
-        updateNavHud(dM, min, navTarget.nome);
-        if (dM < 25) updateNavHud(dM, 0, 'Sei arrivato');
+      // aggiorna distanza
+      if (navTarget && distEl) {
+        const dM = Math.round(haversineKm(lat, lng, navTarget.lat, navTarget.lng) * 1000);
+        distEl.textContent = dM >= 1000 ? `${(dM / 1000).toFixed(1)} km` : `${dM} m`;
       }
     },
     () => {},
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
   );
-
-  return info;
 }
 
 function centerThirdPerson(lat, lng, heading) {
-  if (!map) return;
+  if (!map || !navActive) return;
   const h = ((heading || 0) * Math.PI) / 180;
+  // leggero offset in avanti rispetto alla direzione
   const offset = 0.00018;
-  const lat2 = lat + Math.cos(h) * offset;
-  const lng2 = lng + Math.sin(h) * offset;
-  map.panTo([lat2, lng2], { animate: true, duration: 0.4 });
-}
-
-function updateNavHud(distanceM, durationMin, label) {
-  const dEl = document.getElementById('nav-dist');
-  const eEl = document.getElementById('nav-eta');
-  if (dEl) {
-    if (distanceM == null) dEl.textContent = '—';
-    else if (distanceM < 1000) dEl.textContent = `${distanceM} m`;
-    else dEl.textContent = `${(distanceM / 1000).toFixed(1)} km`;
-  }
-  if (eEl) {
-    if (label === 'Sei arrivato') eEl.textContent = 'Sei arrivato alla fermata';
-    else if (durationMin != null) eEl.textContent = `~${durationMin} min · ${label || 'Fermata'}`;
-    else eEl.textContent = label || 'Navigazione';
-  }
-  const status = document.getElementById('bus-status');
-  if (status && navActive) {
-    status.textContent = distanceM != null
-      ? `Percorso · ${distanceM < 1000 ? distanceM + ' m' : (distanceM / 1000).toFixed(1) + ' km'}`
-      : 'Navigazione';
-    status.className = 'bus-status active';
-  }
+  const cLat = lat + Math.cos(h) * offset;
+  const cLng = lng + Math.sin(h) * offset;
+  try {
+    map.setView([cLat, cLng], Math.max(map.getZoom(), 17), { animate: true });
+  } catch (_) {}
 }
 
 export function stopNavigation() {
   navActive = false;
   navTarget = null;
+  navRouteCoords = [];
+  clearRoute();
   if (navWatchId != null) {
-    navigator.geolocation.clearWatch(navWatchId);
+    try { navigator.geolocation.clearWatch(navWatchId); } catch (_) {}
     navWatchId = null;
   }
-  clearRoute();
-  document.getElementById('nav-overlay')?.classList.remove('active');
+  const overlay = document.getElementById('nav-overlay');
+  if (overlay) overlay.classList.remove('active');
   if (userMarker) {
     userMarker.setIcon(L.divIcon({
       className: '',
@@ -378,14 +358,6 @@ export function stopNavigation() {
       iconAnchor: [8, 8]
     }));
   }
-}
-
-export function isNavigating() {
-  return navActive;
-}
-
-export function recenter() {
-  if (map) map.setView(MAP_CENTER, MAP_ZOOM, { animate: true });
 }
 
 export function getMap() {
