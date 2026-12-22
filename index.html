@@ -71,6 +71,11 @@
 
     <div id="screen-track" class="screen">
       <div class="track-card">
+        <div id="track-login-gate" class="hidden">
+          <h2>Accedi per aiutare</h2>
+          <p class="hint">Per condividere la posizione del bus serve un account. La mappa resta libera per tutti.</p>
+          <button id="btn-go-login" class="btn btn-primary">Vai al login</button>
+        </div>
         <div id="track-idle">
           <h2>Sei salito sulla 198?</h2>
           <p class="hint">Premi solo se sei a bordo. La posizione e anonima e si ferma quando scendi.</p>
@@ -94,6 +99,29 @@
     <div id="screen-settings" class="screen">
       <div class="settings-inner">
         <h1>Impostazioni</h1>
+
+        <div class="setting-card" id="account-card">
+          <h3 style="margin-bottom:10px;font-size:15px">Account</h3>
+          <div id="account-logged" class="hidden">
+            <p class="desc">Accesso come <strong id="settings-email">—</strong></p>
+            <button id="btn-logout" class="btn btn-ghost" style="margin-top:8px">Esci</button>
+          </div>
+          <div id="account-guest">
+            <p class="desc">Accedi per poter aiutare con il tracciamento del bus. La mappa resta libera.</p>
+            <div class="auth-tabs">
+              <button type="button" class="auth-tab active" data-mode="login">Accedi</button>
+              <button type="button" class="auth-tab" data-mode="register">Registrati</button>
+            </div>
+            <form id="auth-form">
+              <label class="field"><span>Email</span><input id="auth-email" type="email" autocomplete="email" required /></label>
+              <label class="field"><span>Password</span><input id="auth-password" type="password" autocomplete="current-password" minlength="6" required /></label>
+              <p id="auth-error" class="auth-error hidden"></p>
+              <p id="auth-ok" class="auth-ok hidden"></p>
+              <button id="auth-submit" type="submit" class="btn btn-primary">Accedi</button>
+            </form>
+          </div>
+        </div>
+
         <div class="setting-card">
           <div class="setting-row">
             <div>
