@@ -17,6 +17,7 @@ import {
   formatDistanceM
 } from './stop-detail.js';
 import { requestNotificationPermission, checkProximity, toggleAlerts, isAlertsEnabled, startAlertWatch, enableAlerts } from './notifications.js';
+import { initChatbot } from './chatbot.js';
 
 function getAnonId() {
   let id = localStorage.getItem(STORAGE_KEYS.ANON_ID);
@@ -509,6 +510,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTrackingUI();
   initSettings();
   initNav();
+  initChatbot();
   registerSW();
   bootstrap();
 });
