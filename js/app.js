@@ -312,8 +312,8 @@ function openStopDetail(stop, userDistanceM) {
   sheetRefreshTimer = setInterval(tick, 4000);
 }
 
-const NEAR_TRACK_M = 150; // bus o area
-const NEAR_STOP_INVITE_M = 10; // popup sulla fermata
+const NEAR_TRACK_M = 150;
+const NEAR_STOP_INVITE_M = 10;
 let inviteDismissedStopId = null;
 let lastInviteStopId = null;
 
@@ -570,16 +570,44 @@ async function bootstrap() {
 
   try { requestNotificationPermission(); } catch (_) {}
 
+  const geoOpts = { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 };
+  const statusEl = document.getElementById('bus-status');
+
+  function onGeoSuccess(pos) {
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    if (lat == null || lng == null) return;
+    lastUserPos = { lat, lng };
+    try {
+      showUserPosition(lat, lng, pos.coords.heading);
+    } catch (e) {
+      console.warn('[geo] marker', e);
+    }
+    try { checkTrackInviteFromPosition(); } catch (_) {}
+  }
+
+  function onGeoError(err) {
+    console.warn('[geo]', err && err.code, err && err.message);
+    if (!statusEl) return;
+    if (statusEl.classList.contains('active')) return;
+    if (err && err.code === 1) {
+      statusEl.textContent = 'Posizione negata – abilita GPS';
+      statusEl.className = 'bus-status empty';
+    } else if (err && err.code === 2) {
+      statusEl.textContent = 'Posizione non disponibile';
+      statusEl.className = 'bus-status empty';
+    } else if (err && err.code === 3) {
+      statusEl.textContent = 'GPS lento – riprovo…';
+      statusEl.className = 'bus-status empty';
+    }
+  }
+
   if (navigator.geolocation) {
-    navigator.geolocation.watchPosition(
-      (pos) => {
-        lastUserPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        showUserPosition(pos.coords.latitude, pos.coords.longitude);
-        try { checkTrackInviteFromPosition(); } catch (_) {}
-      },
-      () => {},
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-    );
+    navigator.geolocation.getCurrentPosition(onGeoSuccess, onGeoError, geoOpts);
+    navigator.geolocation.watchPosition(onGeoSuccess, onGeoError, geoOpts);
+  } else if (statusEl) {
+    statusEl.textContent = 'GPS non supportato su questo dispositivo';
+    statusEl.className = 'bus-status empty';
   }
 
   refreshAccountUI();
