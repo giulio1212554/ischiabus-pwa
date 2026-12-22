@@ -1,14 +1,11 @@
 // ============================================================
-// IschiaBus – Tracciamento GPS volontario
-// ============================================================
-// I browser possono sospendere getCurrentPosition in background.
+// IschiaBus – Tracciamento GPS volontario (allineato a supabase.js)
 // ============================================================
 
 import {
   LINEA,
   POSITION_UPDATE_MS,
-  MAX_TRACK_DURATION_MS,
-  STORAGE_KEYS
+  MAX_TRACK_DURATION_MS
 } from './config.js';
 import { upsertPosition, deletePosition, createCorsa, endCorsa } from './supabase.js';
 
@@ -28,10 +25,12 @@ const listeners = {
   onPosition: []
 };
 
+const TRACK_KEY = 'ischiabus_tracking';
+
 export function on(event, fn) {
   if (listeners[event]) listeners[event].push(fn);
   return () => {
-    listeners[event] = listeners[event].filter(f => f !== fn);
+    listeners[event] = (listeners[event] || []).filter(f => f !== fn);
   };
 }
 
@@ -54,17 +53,14 @@ async function sendPosition(pos, anonId) {
   const now = Date.now();
   if (now - lastSentAt < POSITION_UPDATE_MS - 500) return;
   lastSentAt = now;
-  const { latitude: lat, longitude: lng, speed, heading, accuracy } = pos.coords;
+  const { latitude: lat, longitude: lng, speed } = pos.coords;
   try {
     await upsertPosition({
-      codice_anonimo: anonId,
+      codiceAnonimo: anonId,
       linea: LINEA,
       lat,
       lng,
-      velocita: speed != null && speed >= 0 ? Math.round(speed * 3.6) : null,
-      heading: heading != null && heading >= 0 ? Math.round(heading) : null,
-      accuracy: accuracy != null ? Math.round(accuracy) : null,
-      corsa_id: corsaId
+      velocita: speed != null && speed >= 0 ? Math.round(speed * 3.6) : 0
     });
     emit('onPosition', { lat, lng });
   } catch (e) {
@@ -80,8 +76,7 @@ export async function startTracking(anonId) {
   }
 
   try {
-    const corsa = await createCorsa({ codice_anonimo: anonId, linea: LINEA });
-    corsaId = corsa?.id || null;
+    corsaId = await createCorsa(anonId, LINEA);
   } catch (e) {
     console.warn('[tracking] createCorsa', e);
     corsaId = null;
@@ -89,7 +84,7 @@ export async function startTracking(anonId) {
 
   isTracking = true;
   startTime = Date.now();
-  localStorage.setItem(STORAGE_KEYS.TRACKING, '1');
+  try { localStorage.setItem(TRACK_KEY, '1'); } catch (_) {}
   emit('onStart');
 
   watchId = navigator.geolocation.watchPosition(
@@ -115,7 +110,7 @@ export async function startTracking(anonId) {
 export async function stopTracking(anonId) {
   if (!isTracking) return;
   isTracking = false;
-  localStorage.removeItem(STORAGE_KEYS.TRACKING);
+  try { localStorage.removeItem(TRACK_KEY); } catch (_) {}
 
   if (watchId != null) {
     navigator.geolocation.clearWatch(watchId);
@@ -136,7 +131,7 @@ export async function stopTracking(anonId) {
     console.warn('[tracking] deletePosition', e);
   }
   try {
-    if (corsaId) await endCorsa(corsaId);
+    await endCorsa(corsaId, anonId);
   } catch (e) {
     console.warn('[tracking] endCorsa', e);
   }
