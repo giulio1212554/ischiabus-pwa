@@ -16,7 +16,7 @@ import {
   nearbyIdeas,
   formatDistanceM
 } from './stop-detail.js';
-import { requestNotificationPermission, checkProximity } from './notifications.js';
+import { requestNotificationPermission, checkProximity, toggleAlerts, isAlertsEnabled, startAlertWatch, enableAlerts } from './notifications.js';
 
 function getAnonId() {
   let id = localStorage.getItem(STORAGE_KEYS.ANON_ID);
@@ -63,9 +63,7 @@ function showScreen(name) {
   }
   screens.consent?.classList.remove('active');
   screens.map?.classList.add('active');
-  if (name === 'track' || name === 'settings') {
-    openMenu();
-  }
+  if (name === 'track' || name === 'settings') openMenu();
   setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
 }
 
@@ -172,11 +170,8 @@ function initConsent() {
   const toggle = document.getElementById('consent-toggle');
 
   const done = localStorage.getItem(STORAGE_KEYS.CONSENSO);
-  if (done) {
-    showScreen('map');
-  } else if (screens.consent) {
-    screens.consent.classList.add('active');
-  }
+  if (done) showScreen('map');
+  else if (screens.consent) screens.consent.classList.add('active');
 
   yes?.addEventListener('click', async () => {
     localStorage.setItem(STORAGE_KEYS.CONSENSO, 'true');
@@ -248,9 +243,7 @@ function openStopDetail(stop, userDistanceM) {
   document.getElementById('sheet-stop-name').textContent = stop.nome || 'Fermata';
 
   let distM = userDistanceM;
-  if (distM == null && lastUserPos) {
-    distM = Math.round(haversineFromUser(stop) * 1000);
-  }
+  if (distM == null && lastUserPos) distM = Math.round(haversineFromUser(stop) * 1000);
   const meta = document.getElementById('sheet-meta');
   if (meta) {
     const dStr = formatDistanceM(distM);
@@ -279,8 +272,7 @@ function openStopDetail(stop, userDistanceM) {
 
   const nearEl = document.getElementById('sheet-nearby');
   if (nearEl) {
-    const ideas = nearbyIdeas(stop.lat, stop.lng, stop.nome);
-    nearEl.innerHTML = ideas.map(i => `<li>${i}</li>`).join('');
+    nearEl.innerHTML = nearbyIdeas(stop.lat, stop.lng, stop.nome).map(i => `<li>${i}</li>`).join('');
   }
 
   const live = document.getElementById('sheet-live');
@@ -305,9 +297,8 @@ function openStopDetail(stop, userDistanceM) {
       const n = nearestBus(stop, positions);
       try { if (n) checkProximity(stop, positions, 300); } catch (_) {}
       if (!live) return;
-      if (!n) {
-        live.textContent = 'Nessun bus tracciato al momento';
-      } else {
+      if (!n) live.textContent = 'Nessun bus tracciato al momento';
+      else {
         const km = n.distanceKm.toFixed(1);
         const eta = estimateEtaMinutes(n.distanceKm);
         live.textContent = eta != null ? `Bus a ${km} km · ~${eta} min` : `Bus a ${km} km`;
@@ -374,9 +365,7 @@ function initTrackingUI() {
     if (timerEl) timerEl.textContent = '00:00';
   });
 
-  document.getElementById('btn-cta-track')?.addEventListener('click', () => {
-    openMenu();
-  });
+  document.getElementById('btn-cta-track')?.addEventListener('click', () => openMenu());
 
   onTracking('onTick', (sec) => {
     if (!timerEl) return;
@@ -394,6 +383,32 @@ function initSettings() {}
 
 function initNav() {
   document.getElementById('btn-menu')?.addEventListener('click', openMenu);
+
+  const bell = document.getElementById('btn-bell');
+  const syncBell = () => {
+    if (bell) bell.classList.toggle('active', isAlertsEnabled());
+  };
+  syncBell();
+  bell?.addEventListener('click', async () => {
+    const r = await toggleAlerts();
+    syncBell();
+    if (r.enabled && lastUserPos) {
+      try {
+        const { getStops } = await import('./stops.js');
+        const { fetchPosizioniBus } = await import('./supabase.js');
+        const { POSITION_MAX_AGE_SEC, LINEA: L } = await import('./config.js');
+        const buses = await fetchPosizioniBus(L, POSITION_MAX_AGE_SEC);
+        const { evaluateBusAlert } = await import('./notifications.js');
+        evaluateBusAlert({
+          userLat: lastUserPos.lat,
+          userLng: lastUserPos.lng,
+          stops: getStops(),
+          buses
+        });
+      } catch (_) {}
+    }
+  });
+
   document.getElementById('btn-menu-close')?.addEventListener('click', closeMenu);
   document.getElementById('menu-backdrop')?.addEventListener('click', closeMenu);
 
@@ -406,11 +421,7 @@ function initNav() {
     const id = sheet?.dataset?.stopId;
     const stop = id ? getStopById(id) : null;
     if (!stop) return;
-    try {
-      await startNavigation(stop);
-    } catch (e) {
-      console.warn('nav', e);
-    }
+    try { await startNavigation(stop); } catch (e) { console.warn('nav', e); }
   });
   window.addEventListener('stop-selected', (e) => {
     const stop = e.detail;
@@ -437,6 +448,25 @@ async function bootstrap() {
   initMap('map');
   renderStops();
   startBusRefresh();
+
+  startAlertWatch(async () => {
+    if (!lastUserPos) return null;
+    try {
+      const { getStops } = await import('./stops.js');
+      const { fetchPosizioniBus } = await import('./supabase.js');
+      const { POSITION_MAX_AGE_SEC } = await import('./config.js');
+      const buses = await fetchPosizioniBus(LINEA, POSITION_MAX_AGE_SEC);
+      return {
+        userLat: lastUserPos.lat,
+        userLng: lastUserPos.lng,
+        stops: getStops(),
+        buses
+      };
+    } catch (_) {
+      return null;
+    }
+  });
+
   try { requestNotificationPermission(); } catch (_) {}
 
   if (navigator.geolocation) {
