@@ -386,12 +386,23 @@ function initNav() {
 
   const bell = document.getElementById('btn-bell');
   const syncBell = () => {
-    if (bell) bell.classList.toggle('active', isAlertsEnabled());
+    if (!bell) return;
+    const on = isAlertsEnabled();
+    bell.classList.toggle('active', on);
+    bell.classList.toggle('is-on', on);
+    bell.setAttribute('aria-pressed', on ? 'true' : 'false');
+    bell.title = on ? 'Avvisi attivi – tocca per spegnere' : 'Attiva avvisi tempo bus';
   };
   syncBell();
   bell?.addEventListener('click', async () => {
+    if (bell && !isAlertsEnabled()) {
+      bell.classList.add('active', 'is-on');
+    }
     const r = await toggleAlerts();
     syncBell();
+    if (!r.ok && r.reason === 'DENIED') {
+      alert('Notifiche bloccate dal browser. Abilitale nelle impostazioni del sito.');
+    }
     if (r.enabled && lastUserPos) {
       try {
         const { getStops } = await import('./stops.js');
