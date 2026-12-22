@@ -2,12 +2,12 @@
 // IschiaBus – Notifiche: tempo per prendere il bus
 // ============================================================
 
-import { LINEA, AVG_SPEED_KMH, STORAGE_KEYS } from './config.js';
+import { LINEA, AVG_SPEED_KMH } from './config.js';
 
 const ALERT_KEY = 'ischiabus_alerts_on';
 let alertsEnabled = localStorage.getItem(ALERT_KEY) === '1';
 let watchTimer = null;
-let lastBucket = null; // evita spam per la stessa fascia oraria
+let lastBucket = null;
 let lastNotifyAt = 0;
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -31,8 +31,12 @@ export async function requestNotificationPermission() {
   }
   if (Notification.permission === 'granted') return { ok: true };
   if (Notification.permission === 'denied') return { ok: false, reason: 'DENIED' };
-  const result = await Notification.requestPermission();
-  return { ok: result === 'granted' };
+  try {
+    const result = await Notification.requestPermission();
+    return { ok: result === 'granted' };
+  } catch (e) {
+    return { ok: false, reason: 'ERROR' };
+  }
 }
 
 export function showLocalNotification(title, body, options = {}) {
@@ -53,7 +57,6 @@ export function showLocalNotification(title, body, options = {}) {
   }
 }
 
-/** Notifica classica prossimità bus-fermata (usata dallo sheet) */
 export function checkProximity(stop, buses, distanceMetri) {
   if (!alertsEnabled || !stop || !buses?.length) return false;
   const thresholdKm = (distanceMetri || 300) / 1000;
@@ -77,16 +80,11 @@ export function checkProximity(stop, buses, distanceMetri) {
   return true;
 }
 
-/**
- * Controlla rispetto alla posizione utente:
- * fermata più vicina + bus più vicino → minuti stimati per prendere il bus
- */
 export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
   if (!alertsEnabled) return null;
   if (userLat == null || userLng == null) return null;
   if (!stops?.length) return null;
 
-  // Fermata più vicina all'utente
   let nearestStop = null;
   let stopDistKm = Infinity;
   for (const s of stops) {
@@ -99,7 +97,6 @@ export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
   }
   if (!nearestStop) return null;
 
-  // Bus più vicino a quella fermata (o all'utente se non ci sono bus)
   let nearestBus = null;
   let busToStopKm = Infinity;
   if (buses?.length) {
@@ -113,13 +110,12 @@ export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
     }
   }
 
-  const walkMin = Math.max(1, Math.round((stopDistKm * 1000) / 80)); // ~80 m/min a piedi
+  const walkMin = Math.max(1, Math.round((stopDistKm * 1000) / 80));
   let busEtaMin = null;
   if (nearestBus) {
     busEtaMin = Math.max(1, Math.round((busToStopKm / (AVG_SPEED_KMH || 18)) * 60));
   }
 
-  // Tempo utile: quanto prima devi muoverti / quando arriva
   let message = null;
   let bucket = null;
 
@@ -138,7 +134,6 @@ export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
       message = `Prossimo bus a ${nearestStop.nome} tra ~${busEtaMin} min.`;
     }
   } else if (stopDistKm * 1000 < 200) {
-    // Vicino a fermata ma nessun bus tracciato
     bucket = 'nostop';
     message = `Sei vicino a ${nearestStop.nome}. Nessun bus tracciato al momento.`;
   }
@@ -146,7 +141,6 @@ export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
   if (!message || !bucket) return { nearestStop, walkMin, busEtaMin, notified: false };
 
   const now = Date.now();
-  // Stessa fascia: non ripetere entro 2 minuti
   if (lastBucket === bucket && now - lastNotifyAt < 120000) {
     return { nearestStop, walkMin, busEtaMin, notified: false };
   }
@@ -165,6 +159,19 @@ export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
 export async function enableAlerts() {
   const perm = await requestNotificationPermission();
   if (!perm.ok) {
+    // Anche senza permesso browser teniamo lo stato "voluto" se supportato;
+    // le Notification non partiranno finche non concede.
+    if (perm.reason === 'DENIED') {
+      alertsEnabled = false;
+      localStorage.setItem(ALERT_KEY, '0');
+      return { ok: false, reason: 'DENIED' };
+    }
+    if (perm.reason === 'NOT_SUPPORTED') {
+      // Modalita solo in-app: attiva comunque il flag UI
+      alertsEnabled = true;
+      localStorage.setItem(ALERT_KEY, '1');
+      return { ok: true, reason: 'LOCAL_ONLY' };
+    }
     alertsEnabled = false;
     localStorage.setItem(ALERT_KEY, '0');
     return perm;
@@ -180,17 +187,15 @@ export function disableAlerts() {
   lastBucket = null;
 }
 
-export function toggleAlerts() {
+export async function toggleAlerts() {
   if (alertsEnabled) {
     disableAlerts();
-    return Promise.resolve({ ok: true, enabled: false });
+    return { ok: true, enabled: false };
   }
-  return enableAlerts().then(r => ({ ...r, enabled: !!r.ok && alertsEnabled }));
+  const r = await enableAlerts();
+  return { ok: !!r.ok, enabled: alertsEnabled, reason: r.reason };
 }
 
-/**
- * Avvia controllo periodico (ogni 20s) con getter posizione/fermate/bus
- */
 export function startAlertWatch(getContext) {
   if (watchTimer) clearInterval(watchTimer);
   const tick = async () => {
