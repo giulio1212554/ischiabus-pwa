@@ -1,10 +1,13 @@
-// SkyBus – bootstrap
-import { loadStops, getStops, searchStops, haversineKm, nearestStop } from './stops.js';
+// SkyBus – bootstrap (mappa + account + indicazioni)
+import { loadStops, getStops, searchStops, haversineKm } from './stops.js';
 import { initMap, renderStops, selectStop, setUserPosition, getUserPosition, showRouteToStop, clearRoute, startBusRefresh } from './map.js';
-import { findScheduleForStop, nextDepartures, walkDirectionsText, walkMinutes } from './stop-detail.js';
+import { findScheduleForStop, nextDepartures, walkDirectionsText } from './stop-detail.js';
+import { getUser, signIn, signUp, signOut, authUserLabel } from './auth.js';
 
 let currentStop = null;
 let mapReady = false;
+let currentUser = null;
+let authMode = 'login';
 
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -14,11 +17,10 @@ function showScreen(id) {
     b.classList.toggle('active', b.dataset.screen === id.replace('screen-', ''));
   });
   if (id === 'screen-map' && mapReady) {
-    setTimeout(() => {
-      const m = document.getElementById('map');
-      if (m) window.dispatchEvent(new Event('resize'));
-    }, 50);
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
   }
+  if (id === 'screen-track') updateTrackGate();
+  if (id === 'screen-settings') refreshAccountUI();
 }
 
 function openStopDetail(stop) {
@@ -52,7 +54,6 @@ function openStopDetail(stop) {
       chips.appendChild(sp);
     }
   }
-
   document.getElementById('stop-sheet').classList.add('open');
 }
 
@@ -117,11 +118,25 @@ function setupSearch() {
 
 function setupNav() {
   document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const scr = btn.dataset.screen;
-      showScreen('screen-' + scr);
-    });
+    btn.addEventListener('click', () => showScreen('screen-' + btn.dataset.screen));
   });
+}
+
+function updateTrackGate() {
+  const gate = document.getElementById('track-login-gate');
+  const idle = document.getElementById('track-idle');
+  const active = document.getElementById('track-active');
+  if (!gate || !idle) return;
+  if (!currentUser) {
+    gate.classList.remove('hidden');
+    idle.classList.add('hidden');
+    active?.classList.add('hidden');
+  } else {
+    gate.classList.add('hidden');
+    if (!active || active.classList.contains('hidden')) {
+      idle.classList.remove('hidden');
+    }
+  }
 }
 
 function setupTrack() {
@@ -131,7 +146,15 @@ function setupTrack() {
   let t0 = null;
   let interval = null;
 
+  document.getElementById('btn-go-login')?.addEventListener('click', () => {
+    showScreen('screen-settings');
+  });
+
   document.getElementById('btn-start-track')?.addEventListener('click', () => {
+    if (!currentUser) {
+      updateTrackGate();
+      return;
+    }
     idle.classList.add('hidden');
     active.classList.remove('hidden');
     t0 = Date.now();
@@ -150,12 +173,81 @@ function setupTrack() {
   });
 }
 
+function refreshAccountUI() {
+  const logged = document.getElementById('account-logged');
+  const guest = document.getElementById('account-guest');
+  const emailEl = document.getElementById('settings-email');
+  if (!logged || !guest) return;
+  if (currentUser) {
+    logged.classList.remove('hidden');
+    guest.classList.add('hidden');
+    if (emailEl) emailEl.textContent = authUserLabel(currentUser);
+  } else {
+    logged.classList.add('hidden');
+    guest.classList.remove('hidden');
+  }
+}
+
+function setupAuth() {
+  document.querySelectorAll('.auth-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      authMode = tab.dataset.mode || 'login';
+      const submit = document.getElementById('auth-submit');
+      if (submit) submit.textContent = authMode === 'register' ? 'Registrati' : 'Accedi';
+      document.getElementById('auth-error')?.classList.add('hidden');
+      document.getElementById('auth-ok')?.classList.add('hidden');
+    });
+  });
+
+  document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('auth-email')?.value || '';
+    const password = document.getElementById('auth-password')?.value || '';
+    const errEl = document.getElementById('auth-error');
+    const okEl = document.getElementById('auth-ok');
+    errEl?.classList.add('hidden');
+    okEl?.classList.add('hidden');
+    try {
+      if (authMode === 'register') {
+        await signUp(email, password);
+        if (okEl) {
+          okEl.textContent = 'Registrato. Controlla email se richiesta conferma, poi accedi.';
+          okEl.classList.remove('hidden');
+        }
+      } else {
+        await signIn(email, password);
+        currentUser = await getUser();
+        refreshAccountUI();
+        updateTrackGate();
+        if (okEl) {
+          okEl.textContent = 'Accesso effettuato';
+          okEl.classList.remove('hidden');
+        }
+      }
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || 'Errore autenticazione';
+        errEl.classList.remove('hidden');
+      }
+    }
+  });
+
+  document.getElementById('btn-logout')?.addEventListener('click', async () => {
+    try {
+      await signOut();
+    } catch (_) {}
+    currentUser = null;
+    refreshAccountUI();
+    updateTrackGate();
+  });
+}
+
 function requestGeo() {
   if (!navigator.geolocation) return;
   navigator.geolocation.watchPosition(
-    (pos) => {
-      setUserPosition(pos.coords.latitude, pos.coords.longitude);
-    },
+    (pos) => setUserPosition(pos.coords.latitude, pos.coords.longitude),
     () => {},
     { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
   );
@@ -167,9 +259,16 @@ async function boot() {
   setupNav();
   setupSearch();
   setupTrack();
+  setupAuth();
   document.getElementById('sheet-close')?.addEventListener('click', closeStopDetail);
   document.getElementById('btn-directions')?.addEventListener('click', onDirections);
   document.addEventListener('stop-selected', (e) => openStopDetail(e.detail));
+
+  try {
+    currentUser = await getUser();
+  } catch (_) {
+    currentUser = null;
+  }
 
   try {
     await loadStops();
@@ -187,6 +286,7 @@ async function boot() {
   renderStops(getStops());
   startBusRefresh();
   requestGeo();
+  refreshAccountUI();
 }
 
 boot();
