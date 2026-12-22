@@ -19,7 +19,6 @@
 <body>
   <div id="app">
 
-    <!-- Consent overlay (una volta) -->
     <div id="screen-consent" class="screen overlay-screen">
       <div class="consent-card">
         <div class="brand-mark">IB</div>
@@ -34,7 +33,6 @@
       </div>
     </div>
 
-    <!-- ONE PAGE: mappa + drawer hamburger -->
     <div id="screen-map" class="screen main-screen">
       <div id="map"></div>
 
@@ -45,9 +43,17 @@
             <p class="loc-label">Isola d'Ischia</p>
             <h1>Dove vai oggi?</h1>
           </div>
-          <button type="button" id="btn-menu" class="btn-hamburger" aria-label="Menu">
-            <span></span><span></span><span></span>
-          </button>
+          <div class="header-actions">
+            <button type="button" id="btn-bell" class="btn-bell" aria-label="Notifiche bus" title="Avvisi tempo bus">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+              </svg>
+            </button>
+            <button type="button" id="btn-menu" class="btn-hamburger" aria-label="Menu">
+              <span></span><span></span><span></span>
+            </button>
+          </div>
         </div>
         <div class="search-bar">
           <div class="search-wrap">
@@ -87,7 +93,6 @@
         <button id="sheet-close" class="btn btn-ghost">Chiudi</button>
       </div>
 
-      <!-- Drawer hamburger -->
       <div id="menu-backdrop" class="menu-backdrop" hidden></div>
       <aside id="menu-drawer" class="menu-drawer" aria-hidden="true">
         <div class="drawer-head">
@@ -147,7 +152,7 @@
             </label>
           </div>
           <div class="info-box" style="margin-top:14px">
-            Posizione anonima, max 2 ore. Aggiornamento ogni 3 s.
+            Posizione anonima, max 2 ore. Aggiornamento ogni 3 s. La campanella avvisa quando e ora di andare a prendere il bus.
           </div>
         </section>
       </aside>
