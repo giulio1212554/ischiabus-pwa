@@ -392,3 +392,56 @@ body {
   background: var(--foam);
   border-radius: 12px;
 }
+
+/* Auth form */
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.auth-tab {
+  flex: 1;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.auth-tab.active {
+  background: var(--sea);
+  border-color: var(--sea);
+  color: #fff;
+}
+.field {
+  display: block;
+  margin-bottom: 12px;
+}
+.field span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.field input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 15px;
+  background: #fff;
+  color: var(--ink);
+}
+.auth-error {
+  color: var(--danger);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.auth-ok {
+  color: var(--sea);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
