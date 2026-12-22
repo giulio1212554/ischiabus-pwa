@@ -312,18 +312,71 @@ function openStopDetail(stop, userDistanceM) {
   sheetRefreshTimer = setInterval(tick, 4000);
 }
 
-const NEAR_TRACK_M = 150;
+const NEAR_TRACK_M = 150; // bus o area
+const NEAR_STOP_INVITE_M = 10; // popup sulla fermata
+let inviteDismissedStopId = null;
+let lastInviteStopId = null;
+
+function getNearestStopMeters() {
+  if (!lastUserPos) return null;
+  const near = nearestStop(lastUserPos.lat, lastUserPos.lng);
+  if (!near?.stop) return null;
+  let dM = near.distanceM;
+  if (dM == null) {
+    const { haversineKm } = requireStopsHaversine();
+    dM = Math.round(haversineKm(lastUserPos.lat, lastUserPos.lng, near.stop.lat, near.stop.lng) * 1000);
+  }
+  return { stop: near.stop, distanceM: dM };
+}
+
+function updateSearchCmd(near) {
+  const cmd = document.getElementById('search-cmd');
+  const input = document.getElementById('search-input');
+  if (!cmd || !input) return;
+  if (near && near.distanceM <= NEAR_STOP_INVITE_M && !isCurrentlyTracking()) {
+    cmd.hidden = false;
+    cmd.textContent = '/traccia';
+    input.placeholder = `Sei a ${near.stop.nome || 'fermata'} · tocca /traccia`;
+  } else {
+    cmd.hidden = true;
+    input.placeholder = 'Cerca fermata...';
+  }
+}
+
+function showTrackInvite(stop) {
+  if (isCurrentlyTracking()) return;
+  if (inviteDismissedStopId != null && String(inviteDismissedStopId) === String(stop.id)) return;
+  const el = document.getElementById('track-invite');
+  if (!el) return;
+  const title = document.getElementById('track-invite-title');
+  if (title) title.textContent = stop.nome || 'Fermata';
+  el.hidden = false;
+  lastInviteStopId = stop.id;
+}
+
+function hideTrackInvite() {
+  const el = document.getElementById('track-invite');
+  if (el) el.hidden = true;
+}
+
+function checkTrackInviteFromPosition() {
+  const near = getNearestStopMeters();
+  updateSearchCmd(near);
+  if (!near || near.distanceM > NEAR_STOP_INVITE_M) {
+    hideTrackInvite();
+    return;
+  }
+  showTrackInvite(near.stop);
+}
 
 async function isNearBusOrStop() {
   if (!lastUserPos) return { ok: false, reason: 'Attiva la posizione GPS per tracciare.' };
-  const nearStop = nearestStop(lastUserPos.lat, lastUserPos.lng);
-  if (nearStop && nearStop.distanceM != null && nearStop.distanceM <= NEAR_TRACK_M) {
+  const nearStop = getNearestStopMeters();
+  if (nearStop && nearStop.distanceM <= NEAR_STOP_INVITE_M) {
     return { ok: true, label: nearStop.stop?.nome || 'fermata' };
   }
-  if (nearStop?.stop) {
-    const { haversineKm } = requireStopsHaversine();
-    const dM = Math.round(haversineKm(lastUserPos.lat, lastUserPos.lng, nearStop.stop.lat, nearStop.stop.lng) * 1000);
-    if (dM <= NEAR_TRACK_M) return { ok: true, label: nearStop.stop.nome };
+  if (nearStop && nearStop.distanceM <= NEAR_TRACK_M) {
+    return { ok: true, label: nearStop.stop?.nome || 'fermata' };
   }
   try {
     const { fetchPosizioniBus } = await import('./supabase.js');
@@ -335,7 +388,30 @@ async function isNearBusOrStop() {
       if (dM <= NEAR_TRACK_M) return { ok: true, label: 'bus in zona' };
     }
   } catch (_) {}
-  return { ok: false, reason: 'Devi essere entro 150 m da un bus o una fermata per tracciare.' };
+  return { ok: false, reason: 'Avvicinati a una fermata (entro 10 m) o a un bus per tracciare.' };
+}
+
+async function tryStartTrackingFromInvite() {
+  const errEl = document.getElementById('track-near-error');
+  if (!currentUser) {
+    openMenu();
+    document.getElementById('account-card')?.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  const near = await isNearBusOrStop();
+  if (!near.ok) {
+    if (errEl) {
+      errEl.textContent = near.reason || 'Troppo lontano.';
+      errEl.classList.remove('hidden');
+    }
+    openMenu();
+    return;
+  }
+  try { await startTracking(ANON_ID); } catch (e) { console.warn(e); }
+  hideTrackInvite();
+  document.getElementById('track-idle')?.classList.add('hidden');
+  document.getElementById('track-active')?.classList.remove('hidden');
+  updateSearchCmd(null);
 }
 
 function initTrackingUI() {
@@ -343,6 +419,17 @@ function initTrackingUI() {
   const active = document.getElementById('track-active');
   const timerEl = document.getElementById('track-timer');
   const errEl = document.getElementById('track-near-error');
+
+  document.getElementById('btn-invite-track')?.addEventListener('click', () => {
+    tryStartTrackingFromInvite();
+  });
+  document.getElementById('btn-invite-dismiss')?.addEventListener('click', () => {
+    inviteDismissedStopId = lastInviteStopId;
+    hideTrackInvite();
+  });
+  document.getElementById('search-cmd')?.addEventListener('click', () => {
+    tryStartTrackingFromInvite();
+  });
 
   document.getElementById('btn-start-track')?.addEventListener('click', async () => {
     if (!currentUser) { updateTrackGate(); return; }
@@ -358,6 +445,8 @@ function initTrackingUI() {
     try { await startTracking(ANON_ID); } catch (e) { console.warn(e); }
     idle?.classList.add('hidden');
     active?.classList.remove('hidden');
+    hideTrackInvite();
+    updateSearchCmd(null);
   });
   document.getElementById('btn-stop-track')?.addEventListener('click', async () => {
     try { await stopTracking(ANON_ID); } catch (_) {}
@@ -486,6 +575,7 @@ async function bootstrap() {
       (pos) => {
         lastUserPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         showUserPosition(pos.coords.latitude, pos.coords.longitude);
+        try { checkTrackInviteFromPosition(); } catch (_) {}
       },
       () => {},
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
