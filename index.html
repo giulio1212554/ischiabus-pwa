@@ -3,18 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#111111" />
+  <meta name="theme-color" content="#0B5C8C" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="IschiaBus" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
   <meta name="description" content="Posizione bus e fermate della linea 198 di Ischia in tempo reale" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/assets/icon-192.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <title>IschiaBus 198</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/css/style.css" />
@@ -25,13 +22,11 @@
     <div id="screen-consent" class="screen">
       <div class="consent-card">
         <div class="brand-mark">IB</div>
-        <p class="eyebrow">Linea 198 · Isola d'Ischia</p>
+        <p class="eyebrow">Isola d'Ischia · Linea 198</p>
         <h1>Aiuta IschiaBus a funzionare</h1>
         <p>
-          Quando sei vicino a una fermata, ti chiederemo se sei salito sul bus.
-          Se dici <strong>SI</strong>, condividerai la tua posizione
-          <strong>SOLO mentre sei sul bus</strong>, in forma anonima.
-          Quando scendi, si ferma tutto da solo e dopo 2 ore si cancella.
+          Per tracciare devi essere <strong>vicino a un bus o a una fermata</strong>.
+          La posizione e anonima e si ferma quando scendi.
         </p>
         <button id="btn-consent-yes" class="btn btn-primary">SI, VOGLIO AIUTARE</button>
         <button id="btn-consent-no" class="btn btn-ghost">NO, VOGLIO SOLO GUARDARE</button>
@@ -40,13 +35,24 @@
 
     <div id="screen-map" class="screen">
       <div id="map"></div>
-      <div class="search-bar">
-        <div class="search-wrap">
-          <input id="search-input" type="search" inputmode="search" placeholder="Cerca fermata linea 198..." autocomplete="off" autocapitalize="off" enterkeyhint="search" />
-          <div id="search-results"></div>
+
+      <div class="map-header">
+        <div class="maiolica" aria-hidden="true"></div>
+        <p class="loc-label">Isola d'Ischia</p>
+        <h1>Dove vai oggi?</h1>
+        <div class="search-bar">
+          <div class="search-wrap">
+            <input id="search-input" type="search" inputmode="search" placeholder="Cerca fermata..." autocomplete="off" autocapitalize="off" enterkeyhint="search" />
+            <div id="search-results"></div>
+          </div>
         </div>
       </div>
+
       <div id="bus-status" class="bus-status empty">Caricamento…</div>
+
+      <div class="cta-follow">
+        <button type="button" id="btn-cta-track" class="btn">Segui il bus in tempo reale</button>
+      </div>
 
       <div id="stop-sheet" class="sheet">
         <div class="sheet-handle"></div>
@@ -61,7 +67,7 @@
         <div class="meta" id="sheet-meta">Linea 198</div>
         <div class="meta live" id="sheet-live">—</div>
         <div class="sheet-block">
-          <div class="sheet-label">Prossime partenze (orari EAV)</div>
+          <div class="sheet-label">Prossime partenze</div>
           <div id="sheet-schedule" class="time-chips"></div>
           <a id="sheet-eav-link" class="sheet-note" href="https://www.eavsrl.it/" target="_blank" rel="noopener">Orari teorici · fonte EAV</a>
         </div>
@@ -80,24 +86,26 @@
     </div>
 
     <div id="screen-track" class="screen">
+      <div class="maiolica" aria-hidden="true"></div>
       <div class="track-card">
         <div id="track-login-gate" class="hidden">
           <div class="track-hero">Login</div>
           <h2>Accedi per aiutare</h2>
-          <p class="hint">Per condividere la posizione del bus serve un account. La mappa resta libera per tutti.</p>
+          <p class="hint">Per condividere la posizione del bus serve un account. Devi anche essere vicino a un bus o a una fermata.</p>
           <button id="btn-go-login" class="btn btn-primary">Vai al login</button>
         </div>
         <div id="track-idle">
-          <div class="track-hero">198</div>
-          <h2>Sei salito sulla 198?</h2>
-          <p class="hint">Premi solo se sei a bordo. La posizione e anonima e si ferma quando scendi.</p>
+          <div class="track-hero">Linea 198</div>
+          <h2>Sei sul bus?</h2>
+          <p class="hint">Puoi tracciare solo se sei <strong>vicino a un bus o a una fermata</strong> (entro circa 150 m). La posizione e anonima.</p>
+          <div id="track-near-error" class="track-error hidden"></div>
           <button id="btn-start-track" class="btn btn-primary">SI, SONO SULLA 198</button>
         </div>
         <div id="track-active" class="hidden">
           <div class="pulse"></div>
           <h2>Stai tracciando la 198</h2>
           <div id="track-timer" class="timer">00:00</div>
-          <p class="hint">La tua posizione e anonima · aggiornamento ogni 3 s</p>
+          <p class="hint">Posizione anonima · aggiornamento ogni 3 s</p>
           <button id="btn-stop-track" class="btn btn-danger">HO FINITO – SONO SCESO</button>
         </div>
       </div>
@@ -109,6 +117,7 @@
     </div>
 
     <div id="screen-settings" class="screen">
+      <div class="maiolica" aria-hidden="true"></div>
       <div class="settings-inner">
         <h1>Impostazioni</h1>
         <div class="setting-card" id="account-card">
@@ -136,7 +145,7 @@
           <div class="setting-row">
             <div>
               <label>Aiuta con il tracciamento</label>
-              <div class="desc">Condividi posizione solo mentre sei sul bus</div>
+              <div class="desc">Solo vicino a bus o fermata</div>
             </div>
             <label class="toggle">
               <input type="checkbox" id="consent-toggle" />
@@ -146,7 +155,7 @@
         </div>
         <div class="info-box">
           <strong>Privacy</strong><br />
-          Posizione anonima, solo a bordo bus, cancellazione automatica dopo 2 ore. Aggiornamento ogni 3 secondi.
+          Posizione anonima, solo a bordo, max 2 ore. Per iniziare il tracciamento devi essere entro ~150 m da un bus o una fermata.
         </div>
       </div>
       <nav class="bottom-nav">
