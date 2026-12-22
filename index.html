@@ -66,7 +66,6 @@
 
       <div id="bus-status" class="bus-status empty">Caricamento…</div>
 
-      <!-- Popup: sei a 10m dalla fermata → diventa tracciatore -->
       <div id="track-invite" class="track-invite" hidden>
         <div class="track-invite-card">
           <p class="track-invite-eyebrow">Sei alla fermata</p>
@@ -169,7 +168,7 @@
         </section>
       </aside>
 
-      <button type="button" id="chat-fab" class="chat-fab" aria-label="Apri assistente">
+      <button type="button" id="chat-fab" class="chat-fab" aria-label="Apri Felix">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
         </svg>
@@ -177,14 +176,14 @@
       <div id="chat-panel" class="chat-panel" aria-hidden="true">
         <div class="chat-head">
           <div>
-            <strong>Assistente IschiaBus</strong>
-            <span class="chat-sub">Linea 198 · in addestramento</span>
+            <strong>Felix</strong>
+            <span class="chat-sub">Linea 198 · agente mobilità Ischia</span>
           </div>
           <button type="button" id="chat-close" class="btn-icon" aria-label="Chiudi chat">×</button>
         </div>
         <div id="chat-messages" class="chat-messages"></div>
         <form id="chat-form" class="chat-form">
-          <input id="chat-input" type="text" placeholder="Scrivi una domanda..." autocomplete="off" enterkeyhint="send" />
+          <input id="chat-input" type="text" placeholder="Es. Bar Calise da Forio..." autocomplete="off" enterkeyhint="send" />
           <button type="submit" class="chat-send">Invia</button>
         </form>
       </div>
