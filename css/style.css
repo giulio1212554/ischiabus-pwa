@@ -1,4 +1,4 @@
-/* Ischia Bus – one page + campanella + chatbot */
+/* Ischia Bus – one page + campanella + chatbot + invite */
 @import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap");
 
 :root {
@@ -103,9 +103,28 @@ body {
 .btn-bell.active svg { stroke: #fff !important; }
 
 .search-bar { pointer-events: auto; }
-.search-wrap { background: #fff; border-radius: 999px; box-shadow: 0 2px 12px rgba(18,48,63,0.08); border: 1.5px solid var(--line); }
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #fff; border-radius: 999px; box-shadow: 0 2px 12px rgba(18,48,63,0.08); border: 1.5px solid var(--line);
+}
 .search-wrap:focus-within { border-color: var(--verde); }
-.search-wrap input { width: 100%; border: 0; outline: none; min-height: var(--touch); padding: 12px 18px; font-size: 16px; background: transparent; color: var(--notte); }
+.search-cmd {
+  flex-shrink: 0;
+  margin-left: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--verde);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.search-cmd[hidden] { display: none !important; }
+.search-wrap input { flex: 1; min-width: 0; width: 100%; border: 0; outline: none; min-height: var(--touch); padding: 12px 18px; font-size: 16px; background: transparent; color: var(--notte); }
 #search-results { display: none; border-top: 1px solid var(--line); max-height: 40vh; overflow-y: auto; border-radius: 0 0 16px 16px; background: #fff; }
 #search-results.open { display: block; }
 #search-results button { display: block; width: 100%; text-align: left; min-height: var(--touch); padding: 12px 18px; border: 0; background: #fff; font-size: 15px; color: var(--notte); cursor: pointer; }
@@ -281,3 +300,40 @@ body {
   background: var(--verde); color: #fff;
   font-weight: 700; font-size: 14px; cursor: pointer;
 }
+
+/* Track invite popup + search cmd */
+.track-invite {
+  position: absolute;
+  left: 12px; right: 12px;
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+}
+.track-invite[hidden] { display: none !important; }
+.track-invite-card {
+  background: #fff;
+  border: 2px solid var(--verde);
+  border-radius: 16px;
+  padding: 16px 16px 12px;
+  box-shadow: 0 8px 28px rgba(18,48,63,0.16);
+}
+.track-invite-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--verde);
+  margin-bottom: 4px;
+}
+.track-invite-card h3 {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.track-invite-text {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+  margin-bottom: 12px;
+}
+.track-invite-card .btn { margin-top: 6px; }
