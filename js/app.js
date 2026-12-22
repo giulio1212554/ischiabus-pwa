@@ -1,125 +1,57 @@
-// SkyBus – bootstrap (mappa + account + indicazioni)
-import { loadStops, getStops, searchStops, haversineKm } from './stops.js';
-import { initMap, renderStops, selectStop, setUserPosition, getUserPosition, showRouteToStop, clearRoute, startBusRefresh } from './map.js';
-import { findScheduleForStop, nextDepartures, walkDirectionsText } from './stop-detail.js';
-import { getUser, signIn, signUp, signOut, authUserLabel } from './auth.js';
+// ============================================================
+// IschiaBus – Application bootstrap
+// ============================================================
 
-let currentStop = null;
-let mapReady = false;
+import { STORAGE_KEYS, LINEA } from './config.js';
+import { saveConsenso } from './supabase.js';
+import { getSession, signIn, signUp, signOut, authUserLabel } from './auth.js';
+import { loadStops, searchStops, getStopById, nearestStop, nearestBus, estimateEtaMinutes } from './stops.js';
+import { initMap, renderStops, selectStop, startBusRefresh, showUserPosition, refreshBuses } from './map.js';
+import { startTracking, stopTracking, isCurrentlyTracking, getElapsedSeconds, on as onTracking } from './tracking.js';
+import {
+  findScheduleForStop,
+  nextDepartures,
+  heroImageUrl,
+  mapsLinks,
+  nearbyIdeas,
+  formatDistanceM
+} from './stop-detail.js';
+import { requestNotificationPermission, checkProximity } from './notifications.js';
+
+function getAnonId() {
+  let id = localStorage.getItem(STORAGE_KEYS.ANON_ID);
+  if (!id) {
+    id = (crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'anon-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem(STORAGE_KEYS.ANON_ID, id);
+  }
+  return id;
+}
+const ANON_ID = getAnonId();
+
 let currentUser = null;
 let authMode = 'login';
+let lastUserPos = null;
+let sheetRefreshTimer = null;
 
-function showScreen(id) {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  const el = document.getElementById(id);
-  if (el) el.classList.add('active');
+const screens = {
+  consent: document.getElementById('screen-consent'),
+  map: document.getElementById('screen-map'),
+  track: document.getElementById('screen-track'),
+  settings: document.getElementById('screen-settings')
+};
+
+function showScreen(name) {
+  Object.entries(screens).forEach(([k, el]) => {
+    if (el) el.classList.toggle('active', k === name);
+  });
   document.querySelectorAll('.nav-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.screen === id.replace('screen-', ''));
+    b.classList.toggle('active', b.dataset.screen === name);
   });
-  if (id === 'screen-map' && mapReady) {
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
-  }
-  if (id === 'screen-track') updateTrackGate();
-  if (id === 'screen-settings') refreshAccountUI();
-}
-
-function openStopDetail(stop) {
-  currentStop = stop;
-  selectStop(stop.id);
-  clearRoute();
-
-  document.getElementById('sheet-stop-name').textContent = stop.nome || stop.name || 'Fermata';
-  document.getElementById('sheet-meta').textContent = 'Linea 198 · Circolare Sinistra';
-
-  const user = getUserPosition();
-  let distM = null;
-  if (user) {
-    distM = Math.round(haversineKm(user.lat, user.lng, stop.lat, stop.lng) * 1000);
-  }
-  document.getElementById('sheet-distance').textContent = walkDirectionsText(distM);
-  document.getElementById('walk-summary').textContent = walkDirectionsText(distM);
-  document.getElementById('walk-steps').innerHTML = '';
-
-  const sched = findScheduleForStop(stop);
-  const chips = document.getElementById('sheet-schedule');
-  chips.innerHTML = '';
-  const deps = nextDepartures(sched, 8);
-  if (deps.length === 0) {
-    chips.innerHTML = '<span>Orari non disponibili per questa fermata</span>';
-  } else {
-    for (const d of deps) {
-      const sp = document.createElement('span');
-      sp.textContent = d.time;
-      if (d.next) sp.classList.add('next');
-      chips.appendChild(sp);
-    }
-  }
-  document.getElementById('stop-sheet').classList.add('open');
-}
-
-function closeStopDetail() {
-  document.getElementById('stop-sheet').classList.remove('open');
-  currentStop = null;
-  clearRoute();
-}
-
-async function onDirections() {
-  if (!currentStop) return;
-  const user = getUserPosition();
-  if (!user) {
-    document.getElementById('walk-summary').textContent = 'Attiva la posizione GPS per le indicazioni';
-    return;
-  }
-  const btn = document.getElementById('btn-directions');
-  btn.disabled = true;
-  btn.textContent = 'Calcolo percorso...';
-  const info = await showRouteToStop(currentStop);
-  btn.disabled = false;
-  btn.textContent = 'Mostra percorso';
-  if (info) {
-    document.getElementById('walk-summary').textContent =
-      `${info.distanceM} m · circa ${info.durationMin} min a piedi`;
-    const ol = document.getElementById('walk-steps');
-    ol.innerHTML = '';
-    for (const s of info.steps || []) {
-      const li = document.createElement('li');
-      li.textContent = s;
-      ol.appendChild(li);
-    }
-  }
-}
-
-function setupSearch() {
-  const input = document.getElementById('search-input');
-  const results = document.getElementById('search-results');
-  if (!input) return;
-  input.addEventListener('input', () => {
-    const q = input.value;
-    const list = searchStops(q);
-    results.innerHTML = '';
-    if (!q.trim() || list.length === 0) {
-      results.classList.remove('open');
-      return;
-    }
-    for (const s of list) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = s.nome || s.name;
-      b.addEventListener('click', () => {
-        input.value = '';
-        results.classList.remove('open');
-        openStopDetail(s);
-      });
-      results.appendChild(b);
-    }
-    results.classList.add('open');
-  });
-}
-
-function setupNav() {
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.addEventListener('click', () => showScreen('screen-' + btn.dataset.screen));
-  });
+  if (name === 'track') updateTrackGate();
+  if (name === 'settings') refreshAccountUI();
+  if (name === 'map') setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
 }
 
 function updateTrackGate() {
@@ -127,50 +59,21 @@ function updateTrackGate() {
   const idle = document.getElementById('track-idle');
   const active = document.getElementById('track-active');
   if (!gate || !idle) return;
+  const tracking = isCurrentlyTracking();
   if (!currentUser) {
     gate.classList.remove('hidden');
     idle.classList.add('hidden');
     active?.classList.add('hidden');
   } else {
     gate.classList.add('hidden');
-    if (!active || active.classList.contains('hidden')) {
+    if (tracking) {
+      idle.classList.add('hidden');
+      active?.classList.remove('hidden');
+    } else {
       idle.classList.remove('hidden');
+      active?.classList.add('hidden');
     }
   }
-}
-
-function setupTrack() {
-  const idle = document.getElementById('track-idle');
-  const active = document.getElementById('track-active');
-  const timerEl = document.getElementById('track-timer');
-  let t0 = null;
-  let interval = null;
-
-  document.getElementById('btn-go-login')?.addEventListener('click', () => {
-    showScreen('screen-settings');
-  });
-
-  document.getElementById('btn-start-track')?.addEventListener('click', () => {
-    if (!currentUser) {
-      updateTrackGate();
-      return;
-    }
-    idle.classList.add('hidden');
-    active.classList.remove('hidden');
-    t0 = Date.now();
-    interval = setInterval(() => {
-      const s = Math.floor((Date.now() - t0) / 1000);
-      const mm = String(Math.floor(s / 60)).padStart(2, '0');
-      const ss = String(s % 60).padStart(2, '0');
-      timerEl.textContent = `${mm}:${ss}`;
-    }, 1000);
-  });
-  document.getElementById('btn-stop-track')?.addEventListener('click', () => {
-    active.classList.add('hidden');
-    idle.classList.remove('hidden');
-    if (interval) clearInterval(interval);
-    timerEl.textContent = '00:00';
-  });
 }
 
 function refreshAccountUI() {
@@ -188,7 +91,7 @@ function refreshAccountUI() {
   }
 }
 
-function setupAuth() {
+function initAuthUI() {
   document.querySelectorAll('.auth-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
@@ -218,7 +121,8 @@ function setupAuth() {
         }
       } else {
         await signIn(email, password);
-        currentUser = await getUser();
+        const session = await getSession();
+        currentUser = session?.user || null;
         refreshAccountUI();
         updateTrackGate();
         if (okEl) {
@@ -235,58 +139,266 @@ function setupAuth() {
   });
 
   document.getElementById('btn-logout')?.addEventListener('click', async () => {
-    try {
-      await signOut();
-    } catch (_) {}
+    try { await signOut(); } catch (_) {}
     currentUser = null;
     refreshAccountUI();
     updateTrackGate();
   });
+
+  document.getElementById('btn-go-login')?.addEventListener('click', () => showScreen('settings'));
 }
 
-function requestGeo() {
-  if (!navigator.geolocation) return;
-  navigator.geolocation.watchPosition(
-    (pos) => setUserPosition(pos.coords.latitude, pos.coords.longitude),
-    () => {},
-    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-  );
+function initConsent() {
+  const yes = document.getElementById('btn-consent-yes');
+  const no = document.getElementById('btn-consent-no');
+  const toggle = document.getElementById('consent-toggle');
+
+  const done = localStorage.getItem(STORAGE_KEYS.CONSENT);
+  if (done) {
+    showScreen('map');
+  } else if (screens.consent) {
+    screens.consent.classList.add('active');
+  }
+
+  yes?.addEventListener('click', async () => {
+    localStorage.setItem(STORAGE_KEYS.CONSENT, 'yes');
+    try { await saveConsenso({ codice_anonimo: ANON_ID, consenso: true }); } catch (_) {}
+    if (toggle) toggle.checked = true;
+    showScreen('map');
+  });
+  no?.addEventListener('click', () => {
+    localStorage.setItem(STORAGE_KEYS.CONSENT, 'no');
+    if (toggle) toggle.checked = false;
+    showScreen('map');
+  });
+  toggle?.addEventListener('change', async () => {
+    localStorage.setItem(STORAGE_KEYS.CONSENT, toggle.checked ? 'yes' : 'no');
+    try { await saveConsenso({ codice_anonimo: ANON_ID, consenso: !!toggle.checked }); } catch (_) {}
+  });
+  if (toggle) toggle.checked = localStorage.getItem(STORAGE_KEYS.CONSENT) === 'yes';
 }
 
-async function boot() {
-  const splashMin = new Promise(r => setTimeout(r, 1800));
+function initSearch() {
+  const input = document.getElementById('search-input');
+  const results = document.getElementById('search-results');
+  if (!input || !results) return;
+  input.addEventListener('input', () => {
+    const list = searchStops(input.value);
+    results.innerHTML = '';
+    if (!input.value.trim() || !list.length) {
+      results.classList.remove('open');
+      return;
+    }
+    list.forEach(stop => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = stop.nome || 'Fermata';
+      b.addEventListener('click', () => {
+        input.value = '';
+        results.classList.remove('open');
+        let dist = null;
+        if (lastUserPos) {
+          const { haversineKm } = requireStopsHaversine();
+          dist = Math.round(haversineKm(lastUserPos.lat, lastUserPos.lng, stop.lat, stop.lng) * 1000);
+        }
+        openStopDetail(stop, dist);
+      });
+      results.appendChild(b);
+    });
+    results.classList.add('open');
+  });
+}
 
-  setupNav();
-  setupSearch();
-  setupTrack();
-  setupAuth();
-  document.getElementById('sheet-close')?.addEventListener('click', closeStopDetail);
-  document.getElementById('btn-directions')?.addEventListener('click', onDirections);
-  document.addEventListener('stop-selected', (e) => openStopDetail(e.detail));
+function requireStopsHaversine() {
+  return { haversineKm: (a,b,c,d) => {
+    const R=6371; const dLat=(c-a)*Math.PI/180; const dLon=(d-b)*Math.PI/180;
+    const x=Math.sin(dLat/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dLon/2)**2;
+    return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+  }};
+}
 
-  try {
-    currentUser = await getUser();
-  } catch (_) {
-    currentUser = null;
+function haversineFromUser(stop) {
+  if (!lastUserPos) return null;
+  const { haversineKm } = requireStopsHaversine();
+  return haversineKm(lastUserPos.lat, lastUserPos.lng, stop.lat, stop.lng);
+}
+
+function openStopDetail(stop, userDistanceM) {
+  const sheet = document.getElementById('stop-sheet');
+  if (!sheet || !stop) return;
+
+  document.getElementById('sheet-stop-name').textContent = stop.nome || 'Fermata';
+
+  let distM = userDistanceM;
+  if (distM == null && lastUserPos) {
+    distM = Math.round(haversineFromUser(stop) * 1000);
+  }
+  const meta = document.getElementById('sheet-meta');
+  if (meta) {
+    const dStr = formatDistanceM(distM);
+    meta.textContent = dStr ? `Linea ${LINEA} · ${dStr}` : `Linea ${LINEA}`;
   }
 
-  try {
-    await loadStops();
-  } catch (e) {
-    console.warn(e);
+  const hero = document.getElementById('sheet-hero-img');
+  if (hero && stop.lat != null) {
+    hero.src = heroImageUrl(stop.lat, stop.lng, stop.nome);
+    hero.alt = stop.nome || 'Fermata';
+  }
+  const links = mapsLinks(stop.lat, stop.lng);
+  const aMaps = document.getElementById('sheet-link-maps');
+  const aStreet = document.getElementById('sheet-link-street');
+  if (aMaps) aMaps.href = links.maps;
+  if (aStreet) aStreet.href = links.street;
+
+  const schedEl = document.getElementById('sheet-schedule');
+  const sched = findScheduleForStop(stop);
+  if (schedEl) {
+    if (sched?.o?.length) {
+      const next = nextDepartures(sched.o, 8);
+      schedEl.innerHTML = next.map(t => `<span class="time-chip">${t}</span>`).join('');
+    } else {
+      schedEl.innerHTML = '<span class="muted">Orari non disponibili per questa fermata</span>';
+    }
   }
 
-  await splashMin;
+  const nearEl = document.getElementById('sheet-nearby');
+  if (nearEl) {
+    const ideas = nearbyIdeas(stop.lat, stop.lng, stop.nome);
+    nearEl.innerHTML = ideas.map(i => `<li>${i}</li>`).join('');
+  }
 
-  document.getElementById('screen-splash')?.classList.remove('active');
-  showScreen('screen-map');
+  const live = document.getElementById('sheet-live');
+  if (live) live.textContent = 'Aggiornamento bus…';
+
+  sheet.classList.add('open');
+  sheet.dataset.stopId = String(stop.id);
+  selectStop(stop.id);
+
+  if (sheetRefreshTimer) clearInterval(sheetRefreshTimer);
+  const tick = async () => {
+    if (!sheet.classList.contains('open')) {
+      clearInterval(sheetRefreshTimer);
+      sheetRefreshTimer = null;
+      return;
+    }
+    try {
+      await refreshBuses();
+      const { fetchPosizioniBus } = await import('./supabase.js');
+      const { POSITION_MAX_AGE_SEC } = await import('./config.js');
+      const positions = await fetchPosizioniBus(LINEA, POSITION_MAX_AGE_SEC);
+      const n = nearestBus(stop, positions);
+      try { if (n) checkProximity(stop, positions, 300); } catch (_) {}
+      if (!live) return;
+      if (!n) {
+        live.textContent = 'Nessun bus tracciato al momento';
+      } else {
+        const km = n.distanceKm.toFixed(1);
+        const eta = estimateEtaMinutes(n.distanceKm);
+        live.textContent = eta != null ? `Bus a ${km} km · ~${eta} min` : `Bus a ${km} km`;
+      }
+    } catch (_) {
+      if (live) live.textContent = 'Errore aggiornamento';
+    }
+  };
+  tick();
+  sheetRefreshTimer = setInterval(tick, 4000);
+}
+
+function initTrackingUI() {
+  const idle = document.getElementById('track-idle');
+  const active = document.getElementById('track-active');
+  const timerEl = document.getElementById('track-timer');
+
+  document.getElementById('btn-start-track')?.addEventListener('click', async () => {
+    if (!currentUser) { updateTrackGate(); return; }
+    try { await startTracking(ANON_ID); } catch (e) { console.warn(e); }
+    idle?.classList.add('hidden');
+    active?.classList.remove('hidden');
+  });
+  document.getElementById('btn-stop-track')?.addEventListener('click', async () => {
+    try { await stopTracking(ANON_ID); } catch (_) {}
+    active?.classList.add('hidden');
+    idle?.classList.remove('hidden');
+    if (timerEl) timerEl.textContent = '00:00';
+  });
+
+  onTracking('onTick', (sec) => {
+    if (!timerEl) return;
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    timerEl.textContent = `${mm}:${ss}`;
+  });
+  onTracking('onStop', () => {
+    active?.classList.add('hidden');
+    idle?.classList.remove('hidden');
+  });
+}
+
+function initSettings() {}
+
+function initNav() {
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => showScreen(btn.dataset.screen));
+  });
+  document.getElementById('sheet-close')?.addEventListener('click', () => {
+    document.getElementById('stop-sheet')?.classList.remove('open');
+    if (sheetRefreshTimer) { clearInterval(sheetRefreshTimer); sheetRefreshTimer = null; }
+  });
+  window.addEventListener('stop-selected', (e) => {
+    const stop = e.detail;
+    let dist = null;
+    if (lastUserPos) dist = Math.round(haversineFromUser(stop) * 1000);
+    openStopDetail(stop, dist);
+  });
+}
+
+function registerSW() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+  }
+}
+
+async function bootstrap() {
+  try {
+    const session = await getSession();
+    currentUser = session?.user || null;
+  } catch (_) { currentUser = null; }
+
+  try { await loadStops(); } catch (e) { console.warn(e); }
 
   initMap('map');
-  mapReady = true;
-  renderStops(getStops());
+  renderStops();
   startBusRefresh();
-  requestGeo();
+  try { requestNotificationPermission(); } catch (_) {}
+
+  if (navigator.geolocation) {
+    navigator.geolocation.watchPosition(
+      (pos) => {
+        lastUserPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        showUserPosition(pos.coords.latitude, pos.coords.longitude);
+        const near = nearestStop(pos.coords.latitude, pos.coords.longitude);
+        // auto-open nearest is optional - skip to avoid annoyance
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+  }
+
   refreshAccountUI();
+  updateTrackGate();
+
+  if (localStorage.getItem(STORAGE_KEYS.CONSENT)) {
+    showScreen('map');
+  }
 }
 
-boot();
+document.addEventListener('DOMContentLoaded', () => {
+  initAuthUI();
+  initConsent();
+  initSearch();
+  initTrackingUI();
+  initSettings();
+  initNav();
+  registerSW();
+  bootstrap();
+});
