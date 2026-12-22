@@ -57,6 +57,7 @@
         </div>
         <div class="search-bar">
           <div class="search-wrap">
+            <span id="search-cmd" class="search-cmd" hidden>/traccia</span>
             <input id="search-input" type="search" inputmode="search" placeholder="Cerca fermata..." autocomplete="off" autocapitalize="off" enterkeyhint="search" />
             <div id="search-results"></div>
           </div>
@@ -64,6 +65,17 @@
       </div>
 
       <div id="bus-status" class="bus-status empty">Caricamento…</div>
+
+      <!-- Popup: sei a 10m dalla fermata → diventa tracciatore -->
+      <div id="track-invite" class="track-invite" hidden>
+        <div class="track-invite-card">
+          <p class="track-invite-eyebrow">Sei alla fermata</p>
+          <h3 id="track-invite-title">Fermata</h3>
+          <p id="track-invite-text" class="track-invite-text">A pochi metri. Vuoi tracciare la linea 198 e aiutare gli altri?</p>
+          <button type="button" id="btn-invite-track" class="btn btn-primary">Diventa tracciatore</button>
+          <button type="button" id="btn-invite-dismiss" class="btn btn-ghost">Non ora</button>
+        </div>
+      </div>
 
       <div class="cta-follow">
         <button type="button" id="btn-cta-track" class="btn">Segui il bus in tempo reale</button>
@@ -107,7 +119,7 @@
             <button id="btn-go-login" class="btn btn-primary">Vai al login</button>
           </div>
           <div id="track-idle">
-            <p class="hint">Traccia solo se sei entro ~150 m da un bus o una fermata.</p>
+            <p class="hint">Traccia se sei alla fermata (entro ~10 m) o vicino al bus.</p>
             <div id="track-near-error" class="track-error hidden"></div>
             <button id="btn-start-track" class="btn btn-primary">SI, SONO SULLA 198</button>
           </div>
@@ -157,7 +169,6 @@
         </section>
       </aside>
 
-      <!-- Chatbot -->
       <button type="button" id="chat-fab" class="chat-fab" aria-label="Apri assistente">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
