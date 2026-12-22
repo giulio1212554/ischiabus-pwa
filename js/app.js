@@ -6,7 +6,7 @@ import { STORAGE_KEYS, LINEA } from './config.js';
 import { saveConsenso } from './supabase.js';
 import { getSession, signIn, signUp, signOut, authUserLabel } from './auth.js';
 import { loadStops, searchStops, getStopById, nearestStop, nearestBus, estimateEtaMinutes } from './stops.js';
-import { initMap, renderStops, selectStop, startBusRefresh, showUserPosition, refreshBuses } from './map.js';
+import { initMap, renderStops, selectStop, startBusRefresh, showUserPosition, refreshBuses, startNavigation, stopNavigation } from './map.js';
 import { startTracking, stopTracking, isCurrentlyTracking, getElapsedSeconds, on as onTracking } from './tracking.js';
 import {
   findScheduleForStop,
@@ -245,9 +245,7 @@ function openStopDetail(stop, userDistanceM) {
     hero.alt = stop.nome || 'Fermata';
   }
   const links = mapsLinks(stop.lat, stop.lng);
-  const aMaps = document.getElementById('sheet-link-maps');
   const aStreet = document.getElementById('sheet-link-street');
-  if (aMaps) aMaps.href = links.maps;
   if (aStreet) aStreet.href = links.street;
 
   const schedEl = document.getElementById('sheet-schedule');
@@ -344,6 +342,17 @@ function initNav() {
     document.getElementById('stop-sheet')?.classList.remove('open');
     if (sheetRefreshTimer) { clearInterval(sheetRefreshTimer); sheetRefreshTimer = null; }
   });
+  document.getElementById('btn-nav-start')?.addEventListener('click', async () => {
+    const sheet = document.getElementById('stop-sheet');
+    const id = sheet?.dataset?.stopId;
+    const stop = id ? getStopById(id) : null;
+    if (!stop) return;
+    try {
+      await startNavigation(stop);
+    } catch (e) {
+      console.warn('nav', e);
+    }
+  });
   window.addEventListener('stop-selected', (e) => {
     const stop = e.detail;
     let dist = null;
@@ -376,8 +385,6 @@ async function bootstrap() {
       (pos) => {
         lastUserPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         showUserPosition(pos.coords.latitude, pos.coords.longitude);
-        const near = nearestStop(pos.coords.latitude, pos.coords.longitude);
-        // auto-open nearest is optional - skip to avoid annoyance
       },
       () => {},
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
