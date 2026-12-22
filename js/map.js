@@ -1,7 +1,4 @@
-// ============================================================
-// IschiaBus – Mappa Leaflet
-// ============================================================
-
+// SkyBus – Mappa minimal + percorso a piedi in-app
 import { MAP_CENTER, MAP_ZOOM, LINEA, BUS_REFRESH_MS, POSITION_MAX_AGE_SEC } from './config.js';
 import { fetchPosizioniBus } from './supabase.js';
 import { getStops, nearestBus, estimateEtaMinutes, haversineKm } from './stops.js';
@@ -10,10 +7,13 @@ let map = null;
 let stopLayer = null;
 let busLayer = null;
 let userMarker = null;
+let routeLayer = null;
 let stopMarkers = new Map();
 let busMarkers = new Map();
 let refreshTimer = null;
 let selectedStopId = null;
+let userLat = null;
+let userLng = null;
 
 const STOP_ICON = L.divIcon({
   className: '',
@@ -21,19 +21,23 @@ const STOP_ICON = L.divIcon({
   iconSize: [14, 14],
   iconAnchor: [7, 7]
 });
-
 const STOP_ICON_SELECTED = L.divIcon({
   className: '',
   html: '<div class="marker-stop selected"></div>',
   iconSize: [18, 18],
   iconAnchor: [9, 9]
 });
-
 const BUS_ICON = L.divIcon({
   className: '',
   html: '<div class="marker-bus"></div>',
   iconSize: [22, 22],
   iconAnchor: [11, 11]
+});
+const USER_ICON = L.divIcon({
+  className: '',
+  html: '<div class="marker-user"></div>',
+  iconSize: [16, 16],
+  iconAnchor: [8, 8]
 });
 
 export function initMap(containerId = 'map') {
@@ -44,159 +48,159 @@ export function initMap(containerId = 'map') {
     attributionControl: true
   }).setView(MAP_CENTER, MAP_ZOOM);
 
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
     maxZoom: 19,
-    attribution: '© OpenStreetMap'
+    attribution: '&copy; OSM &copy; CARTO'
   }).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
   stopLayer = L.layerGroup().addTo(map);
   busLayer = L.layerGroup().addTo(map);
+  routeLayer = L.layerGroup().addTo(map);
 
   return map;
 }
 
-export function renderStops() {
+export function renderStops(stops) {
   if (!map || !stopLayer) return;
   stopLayer.clearLayers();
   stopMarkers.clear();
-
-  const stops = getStops();
-  stops.forEach(stop => {
-    const isSelected = selectedStopId === stop.id;
-    const marker = L.marker([stop.lat, stop.lng], {
-      icon: isSelected ? STOP_ICON_SELECTED : STOP_ICON
+  const bounds = [];
+  const list = stops || getStops();
+  for (const s of list) {
+    if (s.lat == null || s.lng == null) continue;
+    const m = L.marker([s.lat, s.lng], {
+      icon: selectedStopId === s.id ? STOP_ICON_SELECTED : STOP_ICON
     });
-
-    marker.bindPopup(buildStopPopup(stop, null));
-    marker.on('click', () => {
-      selectStop(stop.id);
-      window.dispatchEvent(new CustomEvent('stop-selected', { detail: stop }));
+    m.on('click', () => {
+      document.dispatchEvent(new CustomEvent('stop-selected', { detail: s }));
     });
-
-    marker.addTo(stopLayer);
-    stopMarkers.set(stop.id, marker);
-  });
+    m.addTo(stopLayer);
+    stopMarkers.set(s.id, m);
+    bounds.push([s.lat, s.lng]);
+  }
+  if (bounds.length > 2) {
+    try { map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 }); } catch (_) {}
+  }
 }
 
 export function selectStop(stopId) {
   selectedStopId = stopId;
-  stopMarkers.forEach((marker, id) => {
-    marker.setIcon(id === stopId ? STOP_ICON_SELECTED : STOP_ICON);
-  });
-  const stop = getStops().find(s => s.id === stopId);
-  if (stop && map) {
-    map.setView([stop.lat, stop.lng], 16, { animate: true });
-    const m = stopMarkers.get(stopId);
-    if (m) m.openPopup();
+  for (const [id, m] of stopMarkers) {
+    m.setIcon(id === stopId ? STOP_ICON_SELECTED : STOP_ICON);
+  }
+  const m = stopMarkers.get(stopId);
+  if (m) map.panTo(m.getLatLng());
+}
+
+export function setUserPosition(lat, lng) {
+  userLat = lat;
+  userLng = lng;
+  if (!map) return;
+  if (!userMarker) {
+    userMarker = L.marker([lat, lng], { icon: USER_ICON }).addTo(map);
+  } else {
+    userMarker.setLatLng([lat, lng]);
   }
 }
 
-function buildStopPopup(stop, nearest) {
-  let html = `<div class="popup-stop"><strong>${stop.nome || 'Fermata'}</strong>`;
-  html += `<div class="popup-meta">Linea ${LINEA}</div>`;
+export function getUserPosition() {
+  return userLat != null ? { lat: userLat, lng: userLng } : null;
+}
 
-  if (!nearest) {
-    html += `<div class="popup-status muted">Nessun bus tracciato al momento</div>`;
-  } else {
-    const km = nearest.distanceKm.toFixed(1);
-    const eta = estimateEtaMinutes(nearest.distanceKm);
-    const ageSec = Math.round((Date.now() - new Date(nearest.bus.updated_at).getTime()) / 1000);
-    const ageStr = ageSec < 60 ? `${ageSec}s fa` : `${Math.floor(ageSec / 60)} min fa`;
+export function clearRoute() {
+  if (routeLayer) routeLayer.clearLayers();
+}
 
-    html += `<div class="popup-eta">Bus a <strong>${km} km</strong>`;
-    if (eta != null) html += ` · ~${eta} min`;
-    html += `</div>`;
-    html += `<div class="popup-meta">Ultimo GPS: ${ageStr}</div>`;
-    if (ageSec > 60) {
-      html += `<div class="popup-status warn">Dati non freschi</div>`;
+export async function showRouteToStop(stop) {
+  if (!map || !stop || userLat == null) return null;
+  clearRoute();
+
+  const url = `https://router.project-osrm.org/route/v1/foot/${userLng},${userLat};${stop.lng},${stop.lat}?overview=full&geometries=geojson&steps=true`;
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.code !== 'Ok' || !data.routes?.length) {
+      const line = L.polyline([[userLat, userLng], [stop.lat, stop.lng]], {
+        color: '#0a7ea4', weight: 5, opacity: 0.85, dashArray: '8 6'
+      }).addTo(routeLayer);
+      map.fitBounds(line.getBounds(), { padding: [50, 50] });
+      const distM = Math.round(haversineKm(userLat, userLng, stop.lat, stop.lng) * 1000);
+      return {
+        distanceM: distM,
+        durationMin: Math.max(1, Math.round(distM / 80)),
+        steps: ['Cammina verso la fermata (percorso approssimato)']
+      };
     }
+    const route = data.routes[0];
+    const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+    const line = L.polyline(coords, {
+      color: '#0a7ea4', weight: 5, opacity: 0.9
+    }).addTo(routeLayer);
+    map.fitBounds(line.getBounds(), { padding: [50, 50] });
+
+    const steps = [];
+    for (const leg of route.legs || []) {
+      for (const step of leg.steps || []) {
+        const name = step.maneuver?.modifier
+          ? `${step.maneuver.type || ''} ${step.maneuver.modifier}`.trim()
+          : (step.maneuver?.type || '');
+        const road = step.name || '';
+        const dist = step.distance != null ? Math.round(step.distance) + ' m' : '';
+        const txt = [name, road, dist].filter(Boolean).join(' · ');
+        if (txt) steps.push(txt);
+      }
+    }
+    return {
+      distanceM: Math.round(route.distance),
+      durationMin: Math.max(1, Math.round(route.duration / 60)),
+      steps: steps.slice(0, 12)
+    };
+  } catch (e) {
+    console.warn('[map] OSRM error', e);
+    const distM = Math.round(haversineKm(userLat, userLng, stop.lat, stop.lng) * 1000);
+    L.polyline([[userLat, userLng], [stop.lat, stop.lng]], {
+      color: '#0a7ea4', weight: 5, opacity: 0.85, dashArray: '8 6'
+    }).addTo(routeLayer);
+    return {
+      distanceM: distM,
+      durationMin: Math.max(1, Math.round(distM / 80)),
+      steps: ['Cammina verso la fermata']
+    };
   }
-  html += `</div>`;
-  return html;
 }
 
 export async function refreshBuses() {
-  if (!map || !busLayer) return;
-
+  if (!busLayer) return;
   try {
-    const positions = await fetchPosizioniBus(LINEA, POSITION_MAX_AGE_SEC);
-    const activeIds = new Set(positions.map(p => p.codice_anonimo));
-
-    busMarkers.forEach((marker, id) => {
-      if (!activeIds.has(id)) {
-        busLayer.removeLayer(marker);
-        busMarkers.delete(id);
-      }
-    });
-
-    positions.forEach(p => {
-      if (busMarkers.has(p.codice_anonimo)) {
-        busMarkers.get(p.codice_anonimo).setLatLng([p.lat, p.lng]);
-      } else {
-        const m = L.marker([p.lat, p.lng], { icon: BUS_ICON, zIndexOffset: 1000 });
-        const ageSec = Math.round((Date.now() - new Date(p.updated_at).getTime()) / 1000);
-        m.bindPopup(`<strong>Bus ${LINEA}</strong><br>Velocità: ${p.velocita || 0} km/h<br>Aggiornato ${ageSec}s fa`);
-        m.addTo(busLayer);
-        busMarkers.set(p.codice_anonimo, m);
-      }
-    });
-
-    if (selectedStopId) {
-      const stop = getStops().find(s => s.id === selectedStopId);
-      const marker = stopMarkers.get(selectedStopId);
-      if (stop && marker) {
-        const nearest = nearestBus(stop, positions);
-        marker.setPopupContent(buildStopPopup(stop, nearest));
-      }
+    const buses = await fetchPosizioniBus(LINEA, POSITION_MAX_AGE_SEC);
+    busLayer.clearLayers();
+    busMarkers.clear();
+    for (const b of buses || []) {
+      if (b.lat == null || b.lng == null) continue;
+      const m = L.marker([b.lat, b.lng], { icon: BUS_ICON }).addTo(busLayer);
+      busMarkers.set(b.codice_anonimo || b.id, m);
     }
-
-    const status = document.getElementById('bus-status');
-    if (status) {
-      if (positions.length === 0) {
-        status.textContent = 'Nessun bus in tracciamento';
-        status.className = 'bus-status empty';
+    const el = document.getElementById('bus-status');
+    if (el) {
+      if ((buses || []).length === 0) {
+        el.textContent = 'Nessun bus tracciato ora';
+        el.classList.add('empty');
       } else {
-        status.textContent = `${positions.length} bus attivi`;
-        status.className = 'bus-status active';
+        el.textContent = `${buses.length} bus in linea`;
+        el.classList.remove('empty');
       }
     }
   } catch (e) {
-    console.warn('[map] refreshBuses', e);
-    const status = document.getElementById('bus-status');
-    if (status) {
-      status.textContent = 'Errore caricamento bus';
-      status.className = 'bus-status error';
-    }
+    console.warn('[map] buses', e);
   }
 }
 
 export function startBusRefresh() {
-  if (refreshTimer) clearInterval(refreshTimer);
   refreshBuses();
+  if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(refreshBuses, BUS_REFRESH_MS);
 }
 
-export function showUserPosition(lat, lng) {
-  if (!map) return;
-  if (userMarker) {
-    userMarker.setLatLng([lat, lng]);
-  } else {
-    const icon = L.divIcon({
-      className: '',
-      html: '<div class="marker-user"></div>',
-      iconSize: [16, 16],
-      iconAnchor: [8, 8]
-    });
-    userMarker = L.marker([lat, lng], { icon, zIndexOffset: 500 }).addTo(map);
-  }
-}
-
-export function recenter() {
-  if (map) map.setView(MAP_CENTER, MAP_ZOOM, { animate: true });
-}
-
-export function getMap() {
-  return map;
-}
+export function getMap() { return map; }

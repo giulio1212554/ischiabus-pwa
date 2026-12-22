@@ -1,89 +1,187 @@
+// SkyBus – Orari EAV 198 Circolare Sinistra (da PDF ufficiale)
 import { haversineKm } from './stops.js';
 
-// Estratto orari teorici EAV linea 198 (GTFS ufficiale)
-const ORARI = [{"n":"Capolinea Piazzale Trieste","k":"capolinea piazzale trieste","lat":40.74313,"lng":13.93897,"o":["05:50","07:05","07:45","08:30","09:05","10:00","10:50","11:35","13:05","14:10","15:30","16:30","17:30","18:30","19:30","20:30"]},{"n":"Casamicciola - Piazza Marina","k":"casamicciola piazza marina","lat":40.74936,"lng":13.90586,"o":["06:00","07:00","07:55","08:10","09:10","10:10","11:10","12:15","13:10","14:15","15:40","16:40","17:40","18:40","19:40","20:40"]},{"n":"Lacco Ameno (Piazza Girardi)","k":"lacco ameno piazza girardi","lat":40.75225,"lng":13.89125,"o":["06:05","07:05","08:00","08:45","09:30","10:15","11:15","12:20","13:15","14:24","15:45","16:45","17:45","19:15","20:15"]},{"n":"Forio Porto","k":"forio porto","lat":40.7383,"lng":13.86061,"o":["06:18","07:18","08:28","09:28","09:58","10:58","11:58","12:58","14:34","15:28","16:28","17:28","18:28","19:28","20:28"]},{"n":"Piazza S.Leonardo (Panza)","k":"piazza s leonardo panza","lat":40.70866,"lng":13.87412,"o":["06:26","07:26","08:36","09:34","10:06","11:06","12:06","13:06","14:41","15:36","16:36","17:36","18:36","19:36","20:36"]},{"n":"Cava Grado","k":"cava grado","lat":40.70033,"lng":13.88873,"o":["06:32","07:32","08:42","09:43","10:12","11:12","12:12","13:12","14:12","15:12","16:12","17:12","18:12","19:12","20:12"]},{"n":"Serrara Centro","k":"serrara centro","lat":40.70901,"lng":13.89271,"o":["06:40","07:40","08:50","09:55","10:25","11:25","12:25","13:25","14:55","15:55","16:55","17:55","18:55","19:55","20:55"]},{"n":"Fontana Parcheggio Capol.","k":"fontana parcheggio capol","lat":40.71962,"lng":13.89917,"o":["06:48","07:48","08:58","10:03","10:33","11:33","12:33","13:33","15:03","16:03","17:03","18:03","19:03","20:03"]},{"n":"Barano Municipio","k":"barano municipio","lat":40.7083,"lng":13.91656,"o":["05:20","06:43","07:18","07:53","08:43","09:42","10:43","11:43","12:43","14:13","15:21","16:21","17:21","18:21","19:21","20:43"]},{"n":"Pilastri","k":"pilastri","lat":40.72139,"lng":13.94174,"o":["05:40","06:55","07:40","08:25","09:20","10:10","11:00","12:00","13:30","14:40","15:50","16:50","17:50","18:50","19:50","20:50"]},{"n":"Buonopane Centro","k":"buonopane centro","lat":40.71527,"lng":13.91085,"o":["05:17","06:40","07:15","07:50","08:40","09:39","10:40","11:40","12:40","14:10","15:18","16:18","17:18","18:18","19:18","20:40"]},{"n":"Centro Succhivo","k":"centro succhivo","lat":40.70243,"lng":13.88478,"o":["06:30","07:30","08:40","09:40","10:10","11:10","12:10","13:10","14:13","15:00","16:00","17:00","18:00","19:00","20:00"]}];
+const MAIN_SCHEDULE = {
+  'ischia porto': {
+    n: 'Ischia Porto',
+    o: [
+      '04:20','04:50','05:30','05:50','06:30','06:50','07:30','08:00','08:30','09:00',
+      '09:15','09:30','10:00','10:30','11:00','11:30','12:05','12:30','13:00','13:30',
+      '14:05','14:10','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00',
+      '18:30','19:00','19:30','20:00','20:30','21:00','21:30','22:00','22:30','23:05','00:00'
+    ]
+  },
+  'casamicciola': {
+    n: 'Casamicciola',
+    o: [
+      '04:28','04:58','05:40','06:00','06:38','07:00','07:40','08:10','08:40','09:10',
+      '09:25','09:40','10:10','10:40','11:10','11:40','12:15','12:40','13:10','13:40',
+      '14:15','14:20','14:40','15:10','15:40','16:10','16:40','17:10','17:40','18:10',
+      '18:40','19:10','19:40','20:10','20:40','21:10','21:40','22:10','22:40','23:15','00:08'
+    ]
+  },
+  'lacco': {
+    n: 'Lacco Ameno',
+    o: [
+      '04:31','05:00','05:45','06:05','06:41','07:05','07:45','08:15','08:45','09:15',
+      '09:30','09:45','10:15','10:45','11:15','11:45','12:20','12:45','13:15','13:45',
+      '14:20','14:25','14:45','15:15','15:45','16:15','16:45','17:15','17:45','18:15',
+      '18:45','19:15','19:45','20:15','20:45','21:15','21:45','22:15','22:45','23:25','00:10'
+    ]
+  },
+  'forio': {
+    n: 'Forio',
+    o: [
+      '04:39','05:08','05:55','06:15','06:51','07:15','07:55','08:25','08:55','09:25',
+      '09:40','09:55','10:25','10:55','11:25','11:55','12:30','12:55','13:25','13:55',
+      '14:30','14:35','14:55','15:25','15:55','16:25','16:55','17:25','17:55','18:25',
+      '18:55','19:25','19:55','20:25','20:55','21:25','21:55','22:25','22:55','23:30','00:18'
+    ]
+  },
+  'panza': {
+    n: 'Panza',
+    o: [
+      '04:44','05:20','06:08','06:28','07:04','07:28','08:08','08:38','09:08','09:38',
+      '09:53','10:08','10:38','11:08','11:38','12:08','12:43','13:08','13:38','14:06',
+      '14:43','14:48','15:08','15:38','16:08','16:38','17:08','17:38','18:08','18:38',
+      '19:08','19:38','20:08','20:38','21:08','21:38','22:08','22:38','23:08','23:39','00:30'
+    ]
+  },
+  'succhivo': {
+    n: 'Succhivo',
+    o: [
+      '04:49','05:22','06:10','06:30','07:07','07:30','08:10','08:40','09:10','09:40',
+      '09:55','10:10','10:40','11:10','11:40','12:10','12:45','13:10','13:40','14:10',
+      '14:50','15:10','15:40','16:10','16:40','17:10','17:40','18:10','18:40','19:10',
+      '19:40','20:10','20:40','21:10','21:40','22:10','22:40','23:10','23:41','00:32'
+    ]
+  },
+  'c.grado': {
+    n: 'Cava Grado',
+    o: [
+      '04:51','05:23','06:12','06:32','07:08','07:32','08:12','08:42','09:12','09:42',
+      '09:57','10:12','10:42','11:12','11:42','12:12','12:47','13:12','13:42','14:12',
+      '14:52','15:12','15:42','16:12','16:42','17:12','17:42','18:12','18:42','19:12',
+      '19:42','20:12','20:42','21:12','21:42','22:12','22:42','23:12','23:43','00:33'
+    ]
+  },
+  'serrara': {
+    n: 'Serrara',
+    o: [
+      '05:04','05:36','06:25','06:45','07:00','07:21','07:35','07:45','08:25','08:55',
+      '09:25','09:55','10:10','10:25','10:55','11:25','11:55','12:25','13:00','13:25',
+      '13:55','14:25','14:40','15:05','15:25','15:55','16:25','16:55','17:25','17:55',
+      '18:25','18:55','19:25','19:55','20:25','20:55','21:25','21:55','22:25','22:55',
+      '23:25','23:55','00:46'
+    ]
+  },
+  'fontana': {
+    n: 'Fontana',
+    o: [
+      '05:09','05:40','06:30','06:50','07:05','07:25','07:40','07:50','08:30','09:00',
+      '09:30','10:00','10:15','10:30','11:00','11:30','12:00','12:30','13:05','13:30',
+      '14:00','14:30','14:45','15:10','15:30','16:00','16:30','17:00','17:30','18:00',
+      '18:30','19:00','19:30','20:00','20:30','21:00','21:30','22:00','22:30','23:00',
+      '23:30','00:00','00:50'
+    ]
+  },
+  'buonopane': {
+    n: 'Buonopane',
+    o: [
+      '05:17','05:50','06:40','07:00','07:15','07:35','07:50','08:00','08:40','09:10',
+      '09:40','10:10','10:25','10:40','11:10','11:40','12:10','12:40','13:15','13:40',
+      '14:10','14:40','14:55','15:20','15:40','16:10','16:40','17:10','17:40','18:10',
+      '18:40','19:10','19:40','20:10','20:40','21:10','21:40','22:10','22:40','23:10',
+      '23:40','00:05','01:00'
+    ]
+  },
+  'barano': {
+    n: 'Barano',
+    o: [
+      '05:22','05:55','06:45','07:05','07:20','07:40','07:55','08:05','08:45','09:15',
+      '09:45','10:15','10:30','10:45','11:15','11:45','12:15','12:45','13:20','13:45',
+      '14:15','14:45','15:00','15:25','15:45','16:15','16:45','17:15','17:45','18:15',
+      '18:45','19:15','19:45','20:15','20:45','21:15','21:45','22:15','22:45','23:15',
+      '23:45','00:10','01:05'
+    ]
+  },
+  'piedimonte': {
+    n: 'Piedimonte',
+    o: [
+      '05:27','06:00','06:50','07:10','07:25','07:45','08:00','08:10','08:50','09:20',
+      '09:50','10:20','10:35','10:50','11:20','11:50','12:20','12:50','13:25','13:50',
+      '14:20','14:50','15:05','15:30','15:50','16:20','16:50','17:20','17:50','18:20',
+      '18:50','19:20','19:50','20:20','20:50','21:20','21:50','22:20','22:50','23:20',
+      '23:50','00:15','01:10'
+    ]
+  },
+  'pilastri': {
+    n: 'Pilastri',
+    o: [
+      '05:32','06:05','06:55','07:15','07:30','07:50','08:05','08:15','08:55','09:25',
+      '09:55','10:25','10:40','10:55','11:25','11:55','12:25','12:55','13:30','13:55',
+      '14:25','14:55','15:10','15:35','15:55','16:25','16:55','17:25','17:55','18:25',
+      '18:55','19:25','19:55','20:25','20:55','21:25','21:55','22:25','22:55','23:25',
+      '23:55','00:20','01:15'
+    ]
+  }
+};
 
-function normName(s) {
-  return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+function normalize(name) {
+  return (name || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function findScheduleForStop(stop) {
   if (!stop) return null;
-  const nk = normName(stop.nome);
-  let best = null, bestScore = 0;
-  for (const row of ORARI) {
-    const rk = row.k;
-    let score = 0;
-    if (rk === nk) score = 100;
-    else if (rk.includes(nk) || nk.includes(rk)) score = 80;
-    else {
-      const a = new Set(nk.split(' ').filter(t => t.length > 2));
-      const b = new Set(rk.split(' ').filter(t => t.length > 2));
-      let inter = 0; a.forEach(t => { if (b.has(t)) inter++; });
-      if (inter >= 2) score = 55 + inter * 5;
+  const name = normalize(stop.nome || stop.name || '');
+  for (const key of Object.keys(MAIN_SCHEDULE)) {
+    if (name.includes(key) || key.includes(name.split(' ')[0])) {
+      return MAIN_SCHEDULE[key];
     }
-    if (stop.lat != null) {
-      const d = haversineKm(stop.lat, stop.lng, row.lat, row.lng) * 1000;
-      if (d < 60) score = Math.max(score, 95);
-      else if (d < 180) score = Math.max(score, 70);
-    }
-    if (score > bestScore) { bestScore = score; best = row; }
   }
-  return bestScore >= 50 ? best : null;
+  if (name.includes('porto') || name.includes('piazza trieste') || name.includes('capolinea')) return MAIN_SCHEDULE['ischia porto'];
+  if (name.includes('casamicciola')) return MAIN_SCHEDULE['casamicciola'];
+  if (name.includes('lacco')) return MAIN_SCHEDULE['lacco'];
+  if (name.includes('forio')) return MAIN_SCHEDULE['forio'];
+  if (name.includes('panza')) return MAIN_SCHEDULE['panza'];
+  if (name.includes('succhivo')) return MAIN_SCHEDULE['succhivo'];
+  if (name.includes('grado') || name.includes('cava')) return MAIN_SCHEDULE['c.grado'];
+  if (name.includes('serrara')) return MAIN_SCHEDULE['serrara'];
+  if (name.includes('fontana')) return MAIN_SCHEDULE['fontana'];
+  if (name.includes('buonopane')) return MAIN_SCHEDULE['buonopane'];
+  if (name.includes('barano')) return MAIN_SCHEDULE['barano'];
+  if (name.includes('piedimonte')) return MAIN_SCHEDULE['piedimonte'];
+  if (name.includes('pilastri')) return MAIN_SCHEDULE['pilastri'];
+  return null;
 }
 
-export function nextDepartures(orari, n = 8) {
-  if (!orari?.length) return [];
+export function nextDepartures(schedule, limit = 6) {
+  if (!schedule?.o?.length) return [];
   const now = new Date();
   const mins = now.getHours() * 60 + now.getMinutes();
-  const parsed = orari.map(t => {
-    const [h, m] = String(t).split(':').map(Number);
+  const parsed = schedule.o.map(t => {
+    const [h, m] = t.split(':').map(Number);
     return { t, mins: h * 60 + m };
-  }).sort((a, b) => a.mins - b.mins);
-  const up = parsed.filter(x => x.mins >= mins);
-  return (up.length ? up : parsed).slice(0, n).map(x => x.t);
+  });
+  const upcoming = parsed.filter(p => p.mins >= mins);
+  const past = parsed.filter(p => p.mins < mins);
+  const ordered = [...upcoming, ...past];
+  return ordered.slice(0, limit).map((p, i) => ({ time: p.t, next: i === 0 && upcoming.length > 0 }));
 }
 
-export function heroImageUrl(lat, lng, nome = '') {
-  const n = (nome || '').toLowerCase();
-  if ((lat > 40.735 && lng > 13.93) || /porto|trieste|eroi|mazzella|pilastri|castello|ponte/.test(n))
-    return 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f0/Ischia%2C_le_Port.jpg/1280px-Ischia%2C_le_Port.jpg';
-  if (lat > 40.745 || /casamicciola|lacco|bagni|fungo/.test(n))
-    return 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/38/Porto_di_Casamicciola.jpg/1280px-Porto_di_Casamicciola.jpg';
-  if (lng < 13.875 || /forio|citara|panza|chiaia|soccorso/.test(n))
-    return 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Ischia-Forio.jpg/1280px-Ischia-Forio.jpg';
-  if (lat < 40.71 || /angelo|cava|succhivo|serrara|fontana/.test(n))
-    return 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/Ischia_castello_Aragonese.JPG/1280px-Ischia_castello_Aragonese.JPG';
-  if (/barano|maronti|buonopane|piedimonte|testaccio/.test(n) || (lng > 13.90 && lat < 40.725))
-    return 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Ischia_da_procida.jpg/1280px-Ischia_da_procida.jpg';
-  return 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Ischia_da_procida.jpg/1280px-Ischia_da_procida.jpg';
+export function walkMinutes(distM) {
+  if (distM == null) return null;
+  return Math.max(1, Math.round(distM / 80));
 }
 
-export function mapsLinks(lat, lng) {
-  return {
-    maps: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
-    street: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`,
-    directions: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`
-  };
-}
-
-export function nearbyIdeas(lat, lng, nome = '') {
-  const n = (nome || '').toLowerCase();
-  if ((lat > 40.735 && lng > 13.93) || /porto|trieste|eroi|mazzella|pilastri/.test(n))
-    return ['Passeggiata sul porto e lungomare', 'Aliscafi / traghetti Napoli–Procida', 'Bar e gelaterie in centro'];
-  if (lat > 40.745 || /casamicciola|lacco|bagni/.test(n))
-    return ['Stabilimenti termali storici', 'Passeggiata a mare verso Lacco', 'Il “Fungo” di Lacco Ameno'];
-  if (lng < 13.875 || /forio|citara|panza|chiaia/.test(n))
-    return ['Spiaggia Citara / Giardini Poseidon', 'Centro Forio e Chiesa del Soccorso', 'Tramonto costa ovest'];
-  if (lat < 40.71 || /angelo|cava|succhivo|serrara|fontana/.test(n))
-    return ['Sant’Angelo e passeggiata a mare', 'Belvedere verso l’Epomeo', 'Bar e boutique a Sant’Angelo'];
-  if (/barano|maronti|buonopane|piedimonte/.test(n) || (lng > 13.90 && lat < 40.725))
-    return ['Spiaggia dei Maronti', 'Sorgenti termali Nitrodi', 'Campagna ischitana'];
-  return ['Esplora i dintorni a piedi', 'Chiedi indicazioni in zona', 'Controlla orari ritorno 198'];
-}
-
-export function formatDistanceM(m) {
-  if (m == null || Number.isNaN(m)) return null;
-  if (m < 1000) return Math.round(m) + ' m da te';
-  return (m / 1000).toFixed(1) + ' km da te';
+export function walkDirectionsText(distM) {
+  if (distM == null) return 'Attiva la posizione per calcolare la distanza';
+  const min = walkMinutes(distM);
+  if (distM < 50) return `Sei alla fermata (${distM} m)`;
+  return `${distM} m · circa ${min} min a piedi`;
 }
