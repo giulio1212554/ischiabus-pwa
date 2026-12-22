@@ -6,136 +6,94 @@
   <meta name="theme-color" content="#0a7ea4" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="IschiaBus" />
+  <meta name="apple-mobile-web-app-title" content="SkyBus" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Posizione bus e fermate della linea 198 di Ischia in tempo reale" />
+  <meta name="description" content="SkyBus – Linea 198 Ischia, fermate e orari" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/assets/icon-192.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
-  <title>IschiaBus 198</title>
+  <title>SkyBus 198</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <div id="app">
 
-    <div id="screen-consent" class="screen">
-      <div class="consent-card">
-        <div class="brand-mark">🚌</div>
-        <p class="eyebrow">Linea 198 · Isola d'Ischia</p>
-        <h1>Aiuta IschiaBus a funzionare</h1>
-        <p>
-          Quando sei vicino a una fermata, ti chiederemo se sei salito sul bus.
-          Se dici <strong>SÌ</strong>, condividerai la tua posizione
-          <strong>SOLO mentre sei sul bus</strong>, in forma anonima.
-          Quando scendi, si ferma tutto da solo e dopo 2 ore si cancella.
-        </p>
-        <button id="btn-consent-yes" class="btn btn-primary">SÌ, VOGLIO AIUTARE</button>
-        <button id="btn-consent-no" class="btn btn-ghost">NO, VOGLIO SOLO GUARDARE</button>
+    <div id="screen-splash" class="screen active">
+      <div class="splash-inner">
+        <div class="splash-brand">SkyBus</div>
+        <p class="splash-tag">Sky puzzo</p>
+        <h1 class="splash-title">Benvenuto in SkyBus</h1>
+        <p class="splash-sub">Linea 198 · Isola d'Ischia</p>
+        <div class="splash-loader"></div>
       </div>
     </div>
 
     <div id="screen-map" class="screen">
       <div id="map"></div>
+
       <div class="search-bar">
         <div class="search-wrap">
-          <svg class="search-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-          </svg>
-          <input id="search-input" type="text" placeholder="Cerca fermata linea 198..." autocomplete="off" autocapitalize="off" />
+          <input id="search-input" type="text" placeholder="Cerca fermata..." autocomplete="off" autocapitalize="off" />
           <div id="search-results"></div>
         </div>
       </div>
-      <div id="bus-status" class="bus-status empty">Caricamento…</div>
+
+      <div id="bus-status" class="bus-status empty">Linea 198</div>
 
       <div id="stop-sheet" class="sheet">
         <div class="sheet-handle"></div>
-        <div class="sheet-hero">
-          <img id="sheet-hero-img" alt="" loading="lazy" />
-          <div class="sheet-hero-actions">
-            <a id="sheet-link-maps" class="btn btn-sm btn-ghost" target="_blank" rel="noopener">Maps</a>
-            <a id="sheet-link-street" class="btn btn-sm btn-ghost" target="_blank" rel="noopener">Street View</a>
-          </div>
-        </div>
         <h2 id="sheet-stop-name">Fermata</h2>
-        <div class="meta" id="sheet-meta">Linea 198</div>
-        <div class="meta live" id="sheet-live">—</div>
+        <div class="meta" id="sheet-meta">Linea 198 · Circolare Sinistra</div>
+        <div class="meta live" id="sheet-distance">—</div>
+
         <div class="sheet-block">
           <div class="sheet-label">Prossime partenze (orari EAV)</div>
           <div id="sheet-schedule" class="time-chips"></div>
-          <a id="sheet-eav-link" class="sheet-note" href="https://www.eavsrl.it/" target="_blank" rel="noopener">Orari teorici · fonte EAV</a>
+          <p class="sheet-note">Orari teorici · fonte EAV</p>
         </div>
-        <div class="sheet-block">
-          <div class="sheet-label">Nelle vicinanze</div>
-          <ul id="sheet-nearby" class="nearby-list"></ul>
+
+        <div class="sheet-block" id="walk-section">
+          <div class="sheet-label">Indicazioni a piedi</div>
+          <p id="walk-summary" class="walk-summary">—</p>
+          <ol id="walk-steps" class="walk-steps"></ol>
+          <button id="btn-directions" class="btn btn-primary">Mostra percorso</button>
         </div>
+
         <button id="sheet-close" class="btn btn-ghost">Chiudi</button>
       </div>
 
       <nav class="bottom-nav">
-        <button class="nav-btn active" data-screen="map"><span class="icon">🗺️</span>Mappa</button>
-        <button class="nav-btn" data-screen="track"><span class="icon">🚌</span>Aiuta</button>
-        <button class="nav-btn" data-screen="settings"><span class="icon">⚙️</span>Impostazioni</button>
+        <button class="nav-btn active" data-screen="map">Mappa</button>
+        <button class="nav-btn" data-screen="track">Aiuta</button>
+        <button class="nav-btn" data-screen="settings">Impostazioni</button>
       </nav>
     </div>
 
     <div id="screen-track" class="screen">
       <div class="track-card">
-        <div id="track-login-gate" class="hidden">
-          <div class="track-hero">🔒</div>
-          <h2>Accedi per aiutare</h2>
-          <p class="hint">Per condividere la posizione del bus serve un account. La mappa resta libera per tutti.</p>
-          <button id="btn-go-login" class="btn btn-primary">Vai al login</button>
-        </div>
         <div id="track-idle">
-          <div class="track-hero">🚌</div>
           <h2>Sei salito sulla 198?</h2>
-          <p class="hint">Premi solo se sei a bordo. La posizione è anonima e si ferma quando scendi.</p>
-          <button id="btn-start-track" class="btn btn-primary">SÌ, SONO SULLA 198</button>
+          <p class="hint">Premi solo se sei a bordo. La posizione e anonima e si ferma quando scendi.</p>
+          <button id="btn-start-track" class="btn btn-primary">SI, SONO SULLA 198</button>
         </div>
         <div id="track-active" class="hidden">
           <div class="pulse"></div>
           <h2>Stai tracciando la 198</h2>
           <div id="track-timer" class="timer">00:00</div>
-          <p class="hint">La tua posizione è anonima.</p>
+          <p class="hint">La tua posizione e anonima.</p>
           <button id="btn-stop-track" class="btn btn-danger">HO FINITO – SONO SCESO</button>
         </div>
       </div>
       <nav class="bottom-nav">
-        <button class="nav-btn" data-screen="map"><span class="icon">🗺️</span>Mappa</button>
-        <button class="nav-btn active" data-screen="track"><span class="icon">🚌</span>Aiuta</button>
-        <button class="nav-btn" data-screen="settings"><span class="icon">⚙️</span>Impostazioni</button>
+        <button class="nav-btn" data-screen="map">Mappa</button>
+        <button class="nav-btn active" data-screen="track">Aiuta</button>
+        <button class="nav-btn" data-screen="settings">Impostazioni</button>
       </nav>
     </div>
 
     <div id="screen-settings" class="screen">
       <div class="settings-inner">
         <h1>Impostazioni</h1>
-
-        <div class="setting-card" id="account-card">
-          <h3>Account</h3>
-          <div id="account-logged" class="hidden">
-            <p class="desc">Accesso come <strong id="settings-email">—</strong></p>
-            <button id="btn-logout" class="btn btn-ghost btn-sm" style="margin-top:10px">Esci</button>
-          </div>
-          <div id="account-guest">
-            <p class="desc">Accedi per poter aiutare con il tracciamento del bus.</p>
-            <div class="auth-tabs">
-              <button type="button" class="auth-tab active" data-mode="login">Accedi</button>
-              <button type="button" class="auth-tab" data-mode="register">Registrati</button>
-            </div>
-            <form id="auth-form">
-              <label class="field"><span>Email</span><input id="auth-email" type="email" autocomplete="email" required /></label>
-              <label class="field"><span>Password</span><input id="auth-password" type="password" autocomplete="current-password" minlength="6" required /></label>
-              <p id="auth-error" class="auth-error hidden"></p>
-              <p id="auth-ok" class="auth-ok hidden"></p>
-              <button id="auth-submit" type="submit" class="btn btn-primary">Accedi</button>
-            </form>
-          </div>
-        </div>
-
         <div class="setting-card">
           <div class="setting-row">
             <div>
@@ -148,16 +106,15 @@
             </label>
           </div>
         </div>
-
         <div class="info-box">
           <strong>Privacy</strong><br />
           Posizione anonima, solo a bordo bus, cancellazione automatica dopo 2 ore.
         </div>
       </div>
       <nav class="bottom-nav">
-        <button class="nav-btn" data-screen="map"><span class="icon">🗺️</span>Mappa</button>
-        <button class="nav-btn" data-screen="track"><span class="icon">🚌</span>Aiuta</button>
-        <button class="nav-btn active" data-screen="settings"><span class="icon">⚙️</span>Impostazioni</button>
+        <button class="nav-btn" data-screen="map">Mappa</button>
+        <button class="nav-btn" data-screen="track">Aiuta</button>
+        <button class="nav-btn active" data-screen="settings">Impostazioni</button>
       </nav>
     </div>
 
