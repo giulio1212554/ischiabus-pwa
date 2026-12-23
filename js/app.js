@@ -517,12 +517,18 @@ function initNav() {
     document.getElementById('stop-sheet')?.classList.remove('open');
     if (sheetRefreshTimer) { clearInterval(sheetRefreshTimer); sheetRefreshTimer = null; }
   });
+  document.getElementById('nav-exit')?.addEventListener('click', () => {
+    try { stopNavigation(); } catch (_) {}
+  });
   document.getElementById('btn-nav-start')?.addEventListener('click', async () => {
     const sheet = document.getElementById('stop-sheet');
     const id = sheet?.dataset?.stopId;
     const stop = id ? getStopById(id) : null;
     if (!stop) return;
-    try { await startNavigation(stop); } catch (e) { console.warn('nav', e); }
+    try {
+      sheet?.classList.remove('open');
+      await startNavigation(stop);
+    } catch (e) { console.warn('nav', e); }
   });
   window.addEventListener('stop-selected', (e) => {
     const stop = e.detail;
