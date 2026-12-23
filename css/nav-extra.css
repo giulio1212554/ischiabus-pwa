@@ -1,0 +1,21 @@
+/* Extra nav multimodal – importato da style se serve; regole anche inline-ready */
+.nav-mode {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: #3D6B1E; margin-bottom: 4px;
+}
+.nav-steps { margin-top: 10px; font-size: 13px; color: #12303F; line-height: 1.45; }
+.nav-steps .step {
+  display: flex; gap: 8px; align-items: flex-start;
+  padding: 6px 0; border-top: 1px solid #e6ebe3;
+}
+.nav-steps .step:first-child { border-top: 0; }
+.nav-steps .badge {
+  flex-shrink: 0; min-width: 28px; height: 22px; padding: 0 6px;
+  border-radius: 6px; background: #E8F0DC; color: #2A4A14;
+  font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.nav-steps .badge.bus { background: #3D6B1E; color: #fff; }
+.nav-overlay { display: none; position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+.nav-overlay.active { display: block; }
+.nav-top { pointer-events: auto; }
+.nav-exit { pointer-events: auto; }
