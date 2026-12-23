@@ -1,5 +1,5 @@
 // ============================================================
-// IschiaBus – Mappa minimal bianca + navigazione stile Maps
+// IschiaBus – Mappa minimal + navigazione piedi / piedi+bus
 // ============================================================
 
 import { MAP_CENTER, MAP_ZOOM, LINEA, BUS_REFRESH_MS, POSITION_MAX_AGE_SEC } from './config.js';
@@ -201,7 +201,6 @@ export function showUserPosition(lat, lng, heading) {
     }).addTo(map);
   }
 
-  // Prima posizione: centra la mappa sull'utente
   if (!hasCenteredOnUser && !navActive) {
     hasCenteredOnUser = true;
     try {
@@ -220,13 +219,16 @@ export function clearRoute() {
   if (routeLayer) routeLayer.clearLayers();
 }
 
-export async function showRouteToStop(fromLat, fromLng, toLat, toLng, stopId) {
+export async function showRouteToStop(fromLat, fromLng, toLat, toLng, stopId, style) {
   if (!map) return null;
-  clearRoute();
+  if (!style?.keep) clearRoute();
 
   const url =
     `https://router.project-osrm.org/route/v1/foot/${fromLng},${fromLat};${toLng},${toLat}` +
     `?overview=full&geometries=geojson&steps=true`;
+
+  const color = style?.color || '#0B5C8C';
+  const dash = style?.dashArray || null;
 
   try {
     const res = await fetch(url);
@@ -234,16 +236,10 @@ export async function showRouteToStop(fromLat, fromLng, toLat, toLng, stopId) {
     if (data.code === 'Ok' && data.routes?.length) {
       const route = data.routes[0];
       const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
-      navRouteCoords = coords;
-      L.polyline(coords, {
-        color: '#0B5C8C',
-        weight: 5,
-        opacity: 0.9,
-        lineJoin: 'round'
-      }).addTo(routeLayer);
-      try {
-        map.fitBounds(L.latLngBounds(coords), { padding: [60, 60] });
-      } catch (_) {}
+      navRouteCoords = (navRouteCoords || []).concat(coords);
+      const opts = { color, weight: style?.weight || 5, opacity: 0.9, lineJoin: 'round' };
+      if (dash) opts.dashArray = dash;
+      L.polyline(coords, opts).addTo(routeLayer);
       return {
         distanceM: route.distance,
         durationS: route.duration,
@@ -254,18 +250,78 @@ export async function showRouteToStop(fromLat, fromLng, toLat, toLng, stopId) {
     console.warn('[route]', e);
   }
 
-  // Fallback linea retta
   const coords = [[fromLat, fromLng], [toLat, toLng]];
-  navRouteCoords = coords;
-  L.polyline(coords, { color: '#0B5C8C', weight: 4, dashArray: '6 8' }).addTo(routeLayer);
+  navRouteCoords = (navRouteCoords || []).concat(coords);
+  const opts = { color, weight: 4 };
+  if (dash) opts.dashArray = dash;
+  else opts.dashArray = '6 8';
+  L.polyline(coords, opts).addTo(routeLayer);
   const dKm = haversineKm(fromLat, fromLng, toLat, toLng);
   return { distanceM: dKm * 1000, durationS: (dKm * 1000) / 1.3, coords };
+}
+
+function planBoardStop(fromLat, fromLng, destStop) {
+  const stops = getStops() || [];
+  if (!stops.length || !destStop) return null;
+
+  let nearest = null;
+  let minM = Infinity;
+  for (const s of stops) {
+    if (s.lat == null || s.lng == null) continue;
+    const dM = haversineKm(fromLat, fromLng, s.lat, s.lng) * 1000;
+    if (dM < minM) {
+      minM = dM;
+      nearest = s;
+    }
+  }
+  if (!nearest) return null;
+
+  const same =
+    nearest.id === destStop.id ||
+    String(nearest.id) === String(destStop.id) ||
+    (nearest.nome && destStop.nome && nearest.nome === destStop.nome);
+
+  const destWalkM = haversineKm(fromLat, fromLng, destStop.lat, destStop.lng) * 1000;
+
+  if (same || destWalkM < 350) {
+    return { mode: 'walk', board: null, dest: destStop, walkToDestM: destWalkM, walkToBoardM: minM };
+  }
+
+  if (minM < destWalkM * 0.55 && minM < 600 && destWalkM > 450) {
+    return {
+      mode: 'bus',
+      board: nearest,
+      dest: destStop,
+      walkToBoardM: minM,
+      walkToDestM: destWalkM
+    };
+  }
+
+  return { mode: 'walk', board: null, dest: destStop, walkToDestM: destWalkM, walkToBoardM: minM };
+}
+
+function setNavPanel({ modeLabel, distText, etaText, stepsHtml }) {
+  const overlay = document.getElementById('nav-overlay');
+  if (overlay) {
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+  }
+  const modeEl = document.getElementById('nav-mode');
+  const distEl = document.getElementById('nav-dist');
+  const etaEl = document.getElementById('nav-eta');
+  const stepsEl = document.getElementById('nav-steps');
+  if (modeEl) modeEl.textContent = modeLabel || 'Indicazioni';
+  if (distEl) distEl.textContent = distText || '—';
+  if (etaEl) etaEl.textContent = etaText || '';
+  if (stepsEl) stepsEl.innerHTML = stepsHtml || '';
 }
 
 export async function startNavigation(stop) {
   if (!stop || stop.lat == null) return;
   navActive = true;
   navTarget = stop;
+  navRouteCoords = [];
+  clearRoute();
 
   let fromLat = lastNavPos?.lat;
   let fromLng = lastNavPos?.lng;
@@ -290,19 +346,55 @@ export async function startNavigation(stop) {
     return;
   }
 
-  const info = await showRouteToStop(fromLat, fromLng, stop.lat, stop.lng, stop.id);
-  const overlay = document.getElementById('nav-overlay');
-  if (overlay) overlay.classList.add('active');
-
+  const plan = planBoardStop(fromLat, fromLng, stop);
   const distEl = document.getElementById('nav-dist');
-  const etaEl = document.getElementById('nav-eta');
-  if (info && distEl) {
-    const m = Math.round(info.distanceM);
-    distEl.textContent = m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
-  }
-  if (info && etaEl) {
-    const min = Math.max(1, Math.round((info.durationS || 0) / 60));
-    etaEl.textContent = `~${min} min a piedi`;
+
+  if (plan.mode === 'bus' && plan.board) {
+    const leg1 = await showRouteToStop(
+      fromLat, fromLng, plan.board.lat, plan.board.lng, plan.board.id,
+      { color: '#0B5C8C', weight: 5 }
+    );
+    const busCoords = [[plan.board.lat, plan.board.lng], [stop.lat, stop.lng]];
+    L.polyline(busCoords, {
+      color: '#3D6B1E',
+      weight: 6,
+      opacity: 0.85,
+      dashArray: '10 10'
+    }).addTo(routeLayer);
+    try {
+      const all = (leg1?.coords || []).concat(busCoords);
+      map.fitBounds(L.latLngBounds(all), { padding: [50, 50] });
+    } catch (_) {}
+
+    const walkM = Math.round(leg1?.distanceM ?? plan.walkToBoardM);
+    const walkMin = Math.max(1, Math.round((leg1?.durationS || walkM / 1.3) / 60));
+    const busKm = haversineKm(plan.board.lat, plan.board.lng, stop.lat, stop.lng);
+    const busMin = Math.max(3, Math.round((busKm / 18) * 60));
+    const totalMin = walkMin + busMin;
+
+    setNavPanel({
+      modeLabel: 'A piedi + Bus 198',
+      distText: walkM >= 1000 ? `${(walkM / 1000).toFixed(1)} km a piedi` : `${walkM} m a piedi`,
+      etaText: `~${totalMin} min totali (piedi ~${walkMin} + bus ~${busMin})`,
+      stepsHtml:
+        `<div class="step"><span class="badge">1</span><span>Cammina fino a <strong>${plan.board.nome || 'fermata'}</strong> (~${walkMin} min)</span></div>` +
+        `<div class="step"><span class="badge bus">198</span><span>Sali sul <strong>bus 198</strong> verso <strong>${stop.nome || 'destinazione'}</strong> (~${busMin} min stimati)</span></div>` +
+        `<div class="step"><span class="badge">3</span><span>Scendi a <strong>${stop.nome || 'fermata'}</strong></span></div>`
+    });
+  } else {
+    const info = await showRouteToStop(fromLat, fromLng, stop.lat, stop.lng, stop.id, { color: '#0B5C8C' });
+    try {
+      if (info?.coords?.length) map.fitBounds(L.latLngBounds(info.coords), { padding: [60, 60] });
+    } catch (_) {}
+    const m = Math.round(info?.distanceM || plan.walkToDestM || 0);
+    const min = Math.max(1, Math.round((info?.durationS || m / 1.3) / 60));
+    setNavPanel({
+      modeLabel: 'Solo a piedi',
+      distText: m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`,
+      etaText: `~${min} min a piedi`,
+      stepsHtml:
+        `<div class="step"><span class="badge">1</span><span>Raggiungi <strong>${stop.nome || 'la fermata'}</strong> a piedi</span></div>`
+    });
   }
 
   if (navWatchId != null) {
@@ -316,7 +408,6 @@ export async function startNavigation(stop) {
       if (heading != null && heading >= 0) navHeading = heading;
       showUserPosition(lat, lng, navHeading);
       centerThirdPerson(lat, lng, navHeading);
-      // aggiorna distanza
       if (navTarget && distEl) {
         const dM = Math.round(haversineKm(lat, lng, navTarget.lat, navTarget.lng) * 1000);
         distEl.textContent = dM >= 1000 ? `${(dM / 1000).toFixed(1)} km` : `${dM} m`;
@@ -330,7 +421,6 @@ export async function startNavigation(stop) {
 function centerThirdPerson(lat, lng, heading) {
   if (!map || !navActive) return;
   const h = ((heading || 0) * Math.PI) / 180;
-  // leggero offset in avanti rispetto alla direzione
   const offset = 0.00018;
   const cLat = lat + Math.cos(h) * offset;
   const cLng = lng + Math.sin(h) * offset;
@@ -349,7 +439,10 @@ export function stopNavigation() {
     navWatchId = null;
   }
   const overlay = document.getElementById('nav-overlay');
-  if (overlay) overlay.classList.remove('active');
+  if (overlay) {
+    overlay.classList.remove('active');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
   if (userMarker) {
     userMarker.setIcon(L.divIcon({
       className: '',
