@@ -218,6 +218,7 @@ export async function refreshBuses() {
 
 export function startBusRefresh() {
   if (refreshTimer) clearInterval(refreshTimer);
+  try { drawRouteLine(); } catch (_) {}
   refreshBuses();
   refreshTimer = setInterval(refreshBuses, BUS_REFRESH_MS);
 }
