@@ -28,7 +28,7 @@ const listeners = {
 
 const TRACK_KEY = 'ischiabus_tracking';
 const RAW_TRAIL_KEY = 'ischiabus_raw_trail';
-const RAW_TRAIL_MAX = 8000; // punti grezzi per sessione / demo
+const RAW_TRAIL_MAX = 8000;
 
 function appendRawTrail(lat, lng, speed) {
   try {
@@ -46,7 +46,6 @@ function appendRawTrail(lat, lng, speed) {
   } catch (_) {}
 }
 
-/** Traccia GPS grezza salvata (per riproduzione / snap offline) */
 export function getRawTrail() {
   try {
     const trail = JSON.parse(localStorage.getItem(RAW_TRAIL_KEY) || '[]');
@@ -87,7 +86,6 @@ async function sendPosition(pos, anonId) {
   if (now - lastSentAt < POSITION_UPDATE_MS - 500) return;
   lastSentAt = now;
   const { latitude: lat, longitude: lng, speed } = pos.coords;
-  // Sempre grezzo: lo snap si applica solo in visualizzazione / riproduzione
   appendRawTrail(lat, lng, speed);
   try {
     await upsertPosition({
