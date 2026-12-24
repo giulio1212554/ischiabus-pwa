@@ -1,5 +1,6 @@
 // ============================================================
 // IschiaBus – Tracciamento GPS volontario (allineato a supabase.js)
+// Invia e salva GPS GREZZO; lo snap è solo in visualizzazione.
 // ============================================================
 
 import {
@@ -26,6 +27,38 @@ const listeners = {
 };
 
 const TRACK_KEY = 'ischiabus_tracking';
+const RAW_TRAIL_KEY = 'ischiabus_raw_trail';
+const RAW_TRAIL_MAX = 8000; // punti grezzi per sessione / demo
+
+function appendRawTrail(lat, lng, speed) {
+  try {
+    let trail = [];
+    try { trail = JSON.parse(localStorage.getItem(RAW_TRAIL_KEY) || '[]'); } catch (_) { trail = []; }
+    if (!Array.isArray(trail)) trail = [];
+    trail.push({
+      lat,
+      lng,
+      speed: speed != null && speed >= 0 ? speed : null,
+      t: Date.now()
+    });
+    if (trail.length > RAW_TRAIL_MAX) trail = trail.slice(-RAW_TRAIL_MAX);
+    localStorage.setItem(RAW_TRAIL_KEY, JSON.stringify(trail));
+  } catch (_) {}
+}
+
+/** Traccia GPS grezza salvata (per riproduzione / snap offline) */
+export function getRawTrail() {
+  try {
+    const trail = JSON.parse(localStorage.getItem(RAW_TRAIL_KEY) || '[]');
+    return Array.isArray(trail) ? trail : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export function clearRawTrail() {
+  try { localStorage.removeItem(RAW_TRAIL_KEY); } catch (_) {}
+}
 
 export function on(event, fn) {
   if (listeners[event]) listeners[event].push(fn);
@@ -54,6 +87,8 @@ async function sendPosition(pos, anonId) {
   if (now - lastSentAt < POSITION_UPDATE_MS - 500) return;
   lastSentAt = now;
   const { latitude: lat, longitude: lng, speed } = pos.coords;
+  // Sempre grezzo: lo snap si applica solo in visualizzazione / riproduzione
+  appendRawTrail(lat, lng, speed);
   try {
     await upsertPosition({
       codiceAnonimo: anonId,
@@ -62,7 +97,7 @@ async function sendPosition(pos, anonId) {
       lng,
       velocita: speed != null && speed >= 0 ? Math.round(speed * 3.6) : 0
     });
-    emit('onPosition', { lat, lng });
+    emit('onPosition', { lat, lng, raw: true });
   } catch (e) {
     console.warn('[tracking] upsert', e);
     emit('onError', e);
@@ -100,10 +135,10 @@ export async function startTracking(anonId) {
       () => {},
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
     );
-  }, POSITION_UPDATE_MS);
+  }, 1000);
 
-  autoStopTimer = setTimeout(() => {
-    stopTracking(anonId);
+  autoStopTimer = setTimeout(async () => {
+    try { await stopTracking(anonId); } catch (_) {}
   }, MAX_TRACK_DURATION_MS);
 }
 
@@ -113,7 +148,7 @@ export async function stopTracking(anonId) {
   try { localStorage.removeItem(TRACK_KEY); } catch (_) {}
 
   if (watchId != null) {
-    navigator.geolocation.clearWatch(watchId);
+    try { navigator.geolocation.clearWatch(watchId); } catch (_) {}
     watchId = null;
   }
   if (intervalId) {
@@ -126,16 +161,18 @@ export async function stopTracking(anonId) {
   }
 
   try {
-    if (anonId) await deletePosition(anonId);
-  } catch (e) {
-    console.warn('[tracking] deletePosition', e);
-  }
-  try {
     await endCorsa(corsaId, anonId);
   } catch (e) {
     console.warn('[tracking] endCorsa', e);
   }
+  try {
+    await deletePosition(anonId);
+  } catch (e) {
+    console.warn('[tracking] deletePosition', e);
+  }
+
   corsaId = null;
   startTime = null;
+  lastSentAt = 0;
   emit('onStop');
 }
