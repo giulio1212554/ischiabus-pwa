@@ -1,15 +1,19 @@
 // ============================================================
 // IschiaBus – Mappa minimal + navigazione piedi / piedi+bus
+// + snap GPS bus sulla linea 198
 // ============================================================
 
 import { MAP_CENTER, MAP_ZOOM, LINEA, BUS_REFRESH_MS, POSITION_MAX_AGE_SEC } from './config.js';
 import { fetchPosizioniBus } from './supabase.js';
 import { getStops, nearestBus, estimateEtaMinutes, haversineKm } from './stops.js';
+import { buildRoutePolyline, snapToRoute } from './route-snap.js';
 
 let map = null;
 let stopLayer = null;
 let busLayer = null;
 let routeLayer = null;
+let lineLayer = null;
+let routePolyline = [];
 let userMarker = null;
 let stopMarkers = new Map();
 let busMarkers = new Map();
@@ -76,6 +80,7 @@ export function initMap(containerId = 'map') {
   stopLayer = L.layerGroup().addTo(map);
   busLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
+  lineLayer = L.layerGroup().addTo(map);
 
   return map;
 }
@@ -96,6 +101,27 @@ export function renderStops() {
     marker.addTo(stopLayer);
     stopMarkers.set(stop.id, marker);
   });
+}
+
+/** Disegna la linea 198 (fermate in ordine) e tiene la polilinea per lo snap */
+export function drawRouteLine() {
+  routePolyline = buildRoutePolyline(getStops());
+  if (!map || !lineLayer) return;
+  lineLayer.clearLayers();
+  if (routePolyline.length < 2) return;
+  const coords = routePolyline.map(p => [p.lat, p.lng]);
+  L.polyline(coords, {
+    color: '#3D6B1E',
+    weight: 3,
+    opacity: 0.35,
+    lineJoin: 'round',
+    interactive: false
+  }).addTo(lineLayer);
+}
+
+export function getRoutePolyline() {
+  if (!routePolyline.length) routePolyline = buildRoutePolyline(getStops());
+  return routePolyline;
 }
 
 export function selectStop(stopId) {
@@ -135,17 +161,37 @@ export async function refreshBuses() {
       }
     });
 
-    positions.forEach(p => {
+    if (!routePolyline.length) routePolyline = buildRoutePolyline(getStops());
+
+    // Snap: GPS grezzo → punto sulla linea 198 (non mostriamo il grezzo)
+    const displayPositions = positions.map(p => {
+      if (p.lat == null || p.lng == null) return p;
+      const s = snapToRoute(p.lat, p.lng, routePolyline, { maxSnapM: 250 });
+      return {
+        ...p,
+        lat: s.lat,
+        lng: s.lng,
+        _snapped: s.snapped,
+        _raw: s.raw,
+        _offRouteM: s.distanceM
+      };
+    });
+
+    displayPositions.forEach(p => {
       if (p.lat == null || p.lng == null) return;
       if (busMarkers.has(p.codice_anonimo)) {
         busMarkers.get(p.codice_anonimo).setLatLng([p.lat, p.lng]);
       } else {
-        const m = L.marker([p.lat, p.lng], { icon: BUS_ICON, zIndexOffset: 1000 });
-        m.bindPopup(`<strong>Bus ${LINEA}</strong>`);
-        m.addTo(busLayer);
-        busMarkers.set(p.codice_anonimo, m);
+        const marker = L.marker([p.lat, p.lng], { icon: BUS_ICON, zIndexOffset: 1000 });
+        marker.bindPopup(`<strong>Bus ${LINEA}</strong>`);
+        marker.addTo(busLayer);
+        busMarkers.set(p.codice_anonimo, marker);
       }
     });
+
+    // nearestBus e popup usano posizioni già snappate
+    positions.length = 0;
+    displayPositions.forEach(p => positions.push(p));
 
     if (selectedStopId) {
       const stop = getStops().find(s => s.id === selectedStopId);
