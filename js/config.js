@@ -14,11 +14,12 @@ export const LINEA = '198';
 export const MAP_CENTER = [40.7425, 13.9475];
 export const MAP_ZOOM = 13;
 
-// Intervalli – posizione bus ogni 3 secondi
-export const POSITION_UPDATE_MS = 3000;
-export const BUS_REFRESH_MS = 3000;
+// Intervalli – posizione bus ogni 1 secondo
+export const POSITION_UPDATE_MS = 1000;
+export const BUS_REFRESH_MS = 1000;
 export const MAX_TRACK_DURATION_MS = 2 * 60 * 60 * 1000;
-export const POSITION_MAX_AGE_SEC = 45;
+// Età max per considerare un bus "vivo" (un po' più lunga del ping)
+export const POSITION_MAX_AGE_SEC = 20;
 
 // Velocità media stimata (km/h) per ETA grezzo
 export const AVG_SPEED_KMH = 18;
