@@ -1,7 +1,6 @@
 // ============================================================
 // IschiaBus – Tracciamento GPS volontario
-// Snap FUNZIONALE: riduce errori GPS proiettando sulla linea 198
-// prima di inviare. Il grezzo resta solo in localStorage (debug).
+// Snap funzionale sulla linea 198, poi invio a Supabase ogni 1s
 // ============================================================
 
 import {
@@ -36,7 +35,11 @@ const RAW_TRAIL_MAX = 8000;
 
 function getRoute() {
   if (routePolylineCache.length >= 2) return routePolylineCache;
-  routePolylineCache = buildRoutePolyline(getStops());
+  try {
+    routePolylineCache = buildRoutePolyline(getStops() || []);
+  } catch (_) {
+    routePolylineCache = [];
+  }
   return routePolylineCache;
 }
 
@@ -50,7 +53,6 @@ function appendRawTrail(lat, lng, speed, snapped) {
       lng,
       speed: speed != null && speed >= 0 ? speed : null,
       t: Date.now(),
-      // punto corretto usato in app (se snap riuscito)
       snapLat: snapped?.snapped ? snapped.lat : null,
       snapLng: snapped?.snapped ? snapped.lng : null,
       offRouteM: snapped?.distanceM ?? null
@@ -96,22 +98,32 @@ export function getElapsedSeconds() {
 }
 
 async function sendPosition(pos, anonId) {
+  if (!pos?.coords) return;
   const now = Date.now();
-  if (now - lastSentAt < POSITION_UPDATE_MS - 500) return;
+  if (now - lastSentAt < POSITION_UPDATE_MS) return;
   lastSentAt = now;
 
   const rawLat = pos.coords.latitude;
   const rawLng = pos.coords.longitude;
   const speed = pos.coords.speed;
+  if (rawLat == null || rawLng == null || Number.isNaN(rawLat) || Number.isNaN(rawLng)) return;
 
-  // 1) Grezzo solo in locale (per rifare lo snap / debug)
-  // 2) Snap sulla linea 198 → questa è la posizione FUNZIONALE
-  const route = getRoute();
-  const snapped = snapToRoute(rawLat, rawLng, route, { maxSnapM: 250 });
+  let lat = rawLat;
+  let lng = rawLng;
+  let snapped = { snapped: false, distanceM: 0 };
+
+  try {
+    const route = getRoute();
+    snapped = snapToRoute(rawLat, rawLng, route, { maxSnapM: 300 });
+    if (snapped.snapped) {
+      lat = snapped.lat;
+      lng = snapped.lng;
+    }
+  } catch (e) {
+    console.warn('[tracking] snap', e);
+  }
+
   appendRawTrail(rawLat, rawLng, speed, snapped);
-
-  const lat = snapped.snapped ? snapped.lat : rawLat;
-  const lng = snapped.snapped ? snapped.lng : rawLng;
 
   try {
     await upsertPosition({
@@ -140,8 +152,11 @@ export async function startTracking(anonId) {
     throw new Error('Geolocalizzazione non supportata');
   }
 
-  // ricarica linea al via (fermate già in cache da loadStops)
-  routePolylineCache = buildRoutePolyline(getStops());
+  try {
+    routePolylineCache = buildRoutePolyline(getStops() || []);
+  } catch (_) {
+    routePolylineCache = [];
+  }
 
   try {
     corsaId = await createCorsa(anonId, LINEA);
@@ -152,21 +167,28 @@ export async function startTracking(anonId) {
 
   isTracking = true;
   startTime = Date.now();
+  lastSentAt = 0;
   try { localStorage.setItem(TRACK_KEY, '1'); } catch (_) {}
   emit('onStart');
 
+  const geoOpts = {
+    enableHighAccuracy: true,
+    maximumAge: 0,
+    timeout: 15000
+  };
+
   watchId = navigator.geolocation.watchPosition(
-    (pos) => sendPosition(pos, anonId),
+    (pos) => { sendPosition(pos, anonId); },
     (err) => emit('onError', err),
-    { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    geoOpts
   );
 
   intervalId = setInterval(() => {
     emit('onTick', getElapsedSeconds());
     navigator.geolocation.getCurrentPosition(
-      (pos) => sendPosition(pos, anonId),
+      (pos) => { sendPosition(pos, anonId); },
       () => {},
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      geoOpts
     );
   }, 1000);
 

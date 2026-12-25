@@ -81,9 +81,9 @@ export function checkProximity(stop, buses, distanceMetri) {
 }
 
 export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
-  if (!alertsEnabled) return null;
-  if (userLat == null || userLng == null) return null;
-  if (!stops?.length) return null;
+  if (!alertsEnabled) return { notified: false };
+  if (userLat == null || userLng == null) return { notified: false };
+  if (!stops?.length) return { notified: false };
 
   let nearestStop = null;
   let stopDistKm = Infinity;
@@ -95,34 +95,31 @@ export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
       nearestStop = s;
     }
   }
-  if (!nearestStop) return null;
+  if (!nearestStop) return { notified: false };
 
-  let nearestBus = null;
-  let busToStopKm = Infinity;
+  const walkMin = Math.max(1, Math.round((stopDistKm * 1000) / 80)); // ~80 m/min a piedi
+
+  let busEtaMin = null;
   if (buses?.length) {
+    let minBusKm = Infinity;
     for (const b of buses) {
       if (b.lat == null || b.lng == null) continue;
       const d = haversineKm(nearestStop.lat, nearestStop.lng, b.lat, b.lng);
-      if (d < busToStopKm) {
-        busToStopKm = d;
-        nearestBus = b;
-      }
+      if (d < minBusKm) minBusKm = d;
+    }
+    if (minBusKm < Infinity) {
+      const v = AVG_SPEED_KMH || 18;
+      busEtaMin = Math.max(1, Math.round((minBusKm / v) * 60));
     }
   }
 
-  const walkMin = Math.max(1, Math.round((stopDistKm * 1000) / 80));
-  let busEtaMin = null;
-  if (nearestBus) {
-    busEtaMin = Math.max(1, Math.round((busToStopKm / (AVG_SPEED_KMH || 18)) * 60));
-  }
-
-  let message = null;
   let bucket = null;
+  let message = null;
 
   if (busEtaMin != null) {
-    if (busEtaMin <= 2) {
-      bucket = 'now';
-      message = `Bus a ${nearestStop.nome}: circa ${busEtaMin} min. Vai subito (a piedi ~${walkMin} min).`;
+    if (busEtaMin <= 3) {
+      bucket = '3';
+      message = `Bus quasi alla fermata ${nearestStop.nome}. Tempo stimato ~${busEtaMin} min.`;
     } else if (busEtaMin <= 5) {
       bucket = '5';
       message = `Tra ~${busEtaMin} min il bus e a ${nearestStop.nome}. Parti ora se sei a piedi (~${walkMin} min).`;
@@ -159,15 +156,12 @@ export function evaluateBusAlert({ userLat, userLng, stops, buses }) {
 export async function enableAlerts() {
   const perm = await requestNotificationPermission();
   if (!perm.ok) {
-    // Anche senza permesso browser teniamo lo stato "voluto" se supportato;
-    // le Notification non partiranno finche non concede.
     if (perm.reason === 'DENIED') {
       alertsEnabled = false;
       localStorage.setItem(ALERT_KEY, '0');
       return { ok: false, reason: 'DENIED' };
     }
     if (perm.reason === 'NOT_SUPPORTED') {
-      // Modalita solo in-app: attiva comunque il flag UI
       alertsEnabled = true;
       localStorage.setItem(ALERT_KEY, '1');
       return { ok: true, reason: 'LOCAL_ONLY' };
@@ -208,7 +202,8 @@ export function startAlertWatch(getContext) {
     }
   };
   tick();
-  watchTimer = setInterval(tick, 20000);
+  // ogni 5 s (prima 20 s) – più reattivo col bus a 1 s
+  watchTimer = setInterval(tick, 5000);
 }
 
 export function stopAlertWatch() {
