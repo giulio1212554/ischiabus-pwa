@@ -1,12 +1,12 @@
 // ============================================================
 // IschiaBus – Mappa minimal + navigazione piedi / piedi+bus
-// + snap GPS bus sulla linea 198
+// Posizioni bus: già snappate in tracking (no doppio snap)
 // ============================================================
 
 import { MAP_CENTER, MAP_ZOOM, LINEA, BUS_REFRESH_MS, POSITION_MAX_AGE_SEC } from './config.js';
 import { fetchPosizioniBus } from './supabase.js';
 import { getStops, nearestBus, estimateEtaMinutes, haversineKm } from './stops.js';
-import { buildRoutePolyline, snapToRoute } from './route-snap.js';
+import { buildRoutePolyline } from './route-snap.js';
 
 let map = null;
 let stopLayer = null;
@@ -103,7 +103,6 @@ export function renderStops() {
   });
 }
 
-/** Disegna la linea 198 (fermate in ordine) e tiene la polilinea per lo snap */
 export function drawRouteLine() {
   routePolyline = buildRoutePolyline(getStops());
   if (!map || !lineLayer) return;
@@ -161,37 +160,21 @@ export async function refreshBuses() {
       }
     });
 
-    if (!routePolyline.length) routePolyline = buildRoutePolyline(getStops());
-
-    // Snap: GPS grezzo → punto sulla linea 198 (non mostriamo il grezzo)
-    const displayPositions = positions.map(p => {
-      if (p.lat == null || p.lng == null) return p;
-      const s = snapToRoute(p.lat, p.lng, routePolyline, { maxSnapM: 250 });
-      return {
-        ...p,
-        lat: s.lat,
-        lng: s.lng,
-        _snapped: s.snapped,
-        _raw: s.raw,
-        _offRouteM: s.distanceM
-      };
-    });
-
-    displayPositions.forEach(p => {
+    // Posizioni già snappate in tracking → solo visualizzazione
+    positions.forEach(p => {
       if (p.lat == null || p.lng == null) return;
+      const lat = Number(p.lat);
+      const lng = Number(p.lng);
+      if (Number.isNaN(lat) || Number.isNaN(lng)) return;
       if (busMarkers.has(p.codice_anonimo)) {
-        busMarkers.get(p.codice_anonimo).setLatLng([p.lat, p.lng]);
+        busMarkers.get(p.codice_anonimo).setLatLng([lat, lng]);
       } else {
-        const marker = L.marker([p.lat, p.lng], { icon: BUS_ICON, zIndexOffset: 1000 });
+        const marker = L.marker([lat, lng], { icon: BUS_ICON, zIndexOffset: 1000 });
         marker.bindPopup(`<strong>Bus ${LINEA}</strong>`);
         marker.addTo(busLayer);
         busMarkers.set(p.codice_anonimo, marker);
       }
     });
-
-    // nearestBus e popup usano posizioni già snappate
-    positions.length = 0;
-    displayPositions.forEach(p => positions.push(p));
 
     if (selectedStopId) {
       const stop = getStops().find(s => s.id === selectedStopId);
@@ -461,7 +444,7 @@ export async function startNavigation(stop) {
       }
     },
     () => {},
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
   );
 }
 
