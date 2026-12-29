@@ -9,13 +9,17 @@
   <meta name="apple-mobile-web-app-title" content="IschiaBus" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="format-detection" content="telephone=no" />
-  <meta name="description" content="Posizione bus e fermate della linea 198 di Ischia in tempo reale" />
+  <meta name="description" content="IschiaBus: fermate e tracking collaborativo linea 198 Ischia. Progetto indipendente non ufficiale EAV." />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/assets/icon-192.png" />
   <title>IschiaBus 198</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/css/style.css" />
   <link rel="stylesheet" href="/css/nav-extra.css" />
+  <style>
+    .consent-legal { font-size: 13px; color: #5a6b60; margin: 12px 0 0; line-height: 1.45; }
+    .consent-legal a { color: #3d6b1e; font-weight: 600; }
+  </style>
 </head>
 <body>
   <div id="app">
@@ -27,7 +31,11 @@
         <h1>Aiuta IschiaBus a funzionare</h1>
         <p>
           Per tracciare devi essere <strong>vicino a un bus o a una fermata</strong>.
-          La posizione e anonima e si ferma quando scendi.
+          La posizione è anonima e si ferma quando scendi.
+        </p>
+        <p class="consent-legal">
+          Progetto <strong>indipendente</strong>, non ufficiale EAV/Comune.
+          Continuando accetti l'<a href="/privacy.html" target="_blank" rel="noopener">informativa privacy</a>.
         </p>
         <button id="btn-consent-yes" class="btn btn-primary">SI, VOGLIO AIUTARE</button>
         <button id="btn-consent-no" class="btn btn-ghost">NO, VOGLIO SOLO GUARDARE</button>
@@ -164,8 +172,22 @@
             </label>
           </div>
           <div class="info-box" style="margin-top:14px">
-            Posizione anonima, max 2 ore. Aggiornamento ogni 3 s. La campanella avvisa quando e ora di andare a prendere il bus.
+            Posizione anonima, max 2 ore. Aggiornamento ogni 1 s. La campanella avvisa quando è ora di andare a prendere il bus.
           </div>
+        </section>
+
+        <section class="drawer-section" id="system-status-section">
+          <h3>Stato sistema</h3>
+          <p class="hint" id="system-status-line">Caricamento…</p>
+          <p class="desc" id="system-status-detail">Linea 198 · live collaborativo</p>
+        </section>
+
+        <section class="drawer-section">
+          <h3>Info legali</h3>
+          <p class="hint">Progetto indipendente. Non è un servizio ufficiale EAV, AVV o del Comune.</p>
+          <p class="desc">Il responsabile del progetto risponde del servizio sperimentale. Orari e posizioni sono stime.</p>
+          <p class="desc">Linee previste in seguito: 197, 171 (con dati ufficiali).</p>
+          <a class="btn btn-ghost" href="/privacy.html" style="display:block;text-align:center;margin-top:10px">Privacy e retention</a>
         </section>
       </aside>
 
