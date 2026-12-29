@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <title>Privacy · IschiaBus</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/legal.css" />
+</head>
+<body class="legal-page">
+  <header class="legal-header">
+    <a href="/" class="legal-back">← Torna all'app</a>
+    <h1>Informativa privacy</h1>
+    <p class="legal-meta">IschiaBus · Progetto indipendente · Aggiornata al 29/12/2026</p>
+  </header>
+
+  <main class="legal-main">
+    <section>
+      <h2>1. Chi siamo</h2>
+      <p>
+        <strong>IschiaBus</strong> è un progetto <strong>indipendente</strong>, non ufficiale e
+        <strong>non affiliato</strong> a EAV S.r.l., ad AVV, al Comune di Ischia o ad altri enti pubblici.
+        Il titolare del trattamento dei dati trattati tramite l'app è il <strong>gestore del progetto IschiaBus</strong>
+        (di seguito “Titolare”).
+      </p>
+      <p>
+        Per esercitare i diritti o per richieste privacy: contattare il Titolare tramite i canali indicati
+        nell'app o nella repository del progetto.
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Cosa fa l'app</h2>
+      <p>
+        IschiaBus mostra fermate e orari di riferimento della linea <strong>198</strong> sull'isola d'Ischia
+        e consente, su base <strong>volontaria</strong>, di condividere la posizione del bus in tempo quasi reale
+        (tracciamento collaborativo), oltre a notifiche opzionali sul tempo stimato per prendere il bus.
+      </p>
+      <p>
+        I dati di posizione live <strong>non</strong> provengono (allo stato) da un feed ufficiale EAV/AVV:
+        dipendono dagli utenti che accettano di tracciare. Gli orari sono indicativi e possono differire dal servizio reale.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Dati trattati</h2>
+      <ul>
+        <li><strong>Identificativo anonimo</strong> generato sul dispositivo (non è nome o codice fiscale).</li>
+        <li><strong>Posizione GPS</strong> solo durante il tracciamento attivo (dopo login e consenso), con frequenza circa 1 secondo, corretta (snap) sulla linea teorica 198.</li>
+        <li><strong>Email e password</strong> se crei un account (gestite da Supabase Auth).</li>
+        <li><strong>Preferenze locali</strong> (consenso, notifiche) in localStorage del browser.</li>
+        <li>Eventuale traccia grezza GPS solo sul <strong>tuo dispositivo</strong> (non inviata come storico al server).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Finalità e base giuridica</h2>
+      <ul>
+        <li>Mostrare la posizione del bus ad altri utenti dell'app — <em>consenso</em> e interesse legittimo al servizio collaborativo.</li>
+        <li>Account e sicurezza accesso — <em>esecuzione del rapporto</em> richiesto dall'utente.</li>
+        <li>Notifiche locali sul dispositivo — <em>consenso</em> (permesso browser/OS).</li>
+      </ul>
+      <p>Non vendiamo dati e non facciamo profilazione pubblicitaria.</p>
+    </section>
+
+    <section>
+      <h2>5. Conservazione (retention)</h2>
+      <ul>
+        <li><strong>Posizione live sul server:</strong> solo mentre tracci; viene <strong>cancellata</strong> quando premi “HO FINITO – SONO SCESO” o allo scadere del limite automatico (max circa 2 ore).</li>
+        <li><strong>Posizioni non aggiornate:</strong> non sono mostrate oltre una finestra breve (ordine di 1 minuto).</li>
+        <li><strong>Account:</strong> finché non richiedi la cancellazione.</li>
+        <li><strong>Consenso registrato:</strong> traccia del consenso al tracciamento, se salvata, per documentazione.</li>
+        <li><strong>localStorage:</strong> finché non cancelli i dati del sito dal browser.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6. Destinatari e trasferimenti</h2>
+      <p>
+        I dati tecnici sono elaborati tramite infrastruttura <strong>Supabase</strong> e hosting (es. Vercel).
+        Possono essere trattati in UE o in Paesi con garanzie adeguate secondo i contratti del fornitore.
+        Non condividiamo elenchi utenti con terzi per marketing.
+      </p>
+    </section>
+
+    <section>
+      <h2>7. Diritti (GDPR)</h2>
+      <p>
+        Hai diritto di accesso, rettifica, cancellazione, limitazione, opposizione e portabilità nei limiti di legge,
+        e di revocare il consenso al tracciamento in qualsiasi momento (toggle in app o interrompendo il tracciamento).
+        Puoi reclamare al Garante per la protezione dei dati personali.
+      </p>
+    </section>
+
+    <section>
+      <h2>8. Responsabilità del servizio</h2>
+      <p>
+        IschiaBus è uno strumento di supporto. Tempi, posizioni e orari sono <strong>stime</strong>.
+        Non sostituisce gli orari ufficiali EAV né i canali di emergenza.
+        L'uso è a rischio dell'utente; il Titolare risponde nei limiti previsti dalla legge per un servizio
+        sperimentale e indipendente.
+      </p>
+    </section>
+
+    <section>
+      <h2>9. Minori</h2>
+      <p>Il servizio non è destinato a minori di 14 anni senza coinvolgimento di chi esercita la responsabilità genitoriale.</p>
+    </section>
+
+    <section>
+      <h2>10. Aggiornamenti</h2>
+      <p>Questa informativa può essere aggiornata; la data in testa alla pagina indica l'ultima revisione.</p>
+    </section>
+  </main>
+
+  <footer class="legal-footer">
+    <a href="/">Apri IschiaBus</a>
+    ·
+    <a href="/privacy.html">Privacy</a>
+  </footer>
+</body>
+</html>
