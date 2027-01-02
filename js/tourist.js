@@ -7,38 +7,161 @@ import { getStops, haversineKm, nearestStop } from './stops.js';
 import { findScheduleForStop, nextDepartures } from './stop-detail.js';
 import { minutesUntilTime } from './base-comune.js';
 
-/** POI noti sull'isola → coordinate + parole chiave IT/EN/DE */
+/**
+ * POI isolani – spiagge da guide locali (ischiaonline, visitischia, ischia.it).
+ * Coordinate approssimative del centro spiaggia; il bus va alla fermata più vicina.
+ * Nota: «Poetto» non è ad Ischia (Cagliari); qui le spiagge vere dell’isola.
+ */
 export const POIS = [
+  // —— SPIAGGE ——
   {
     id: 'maronti',
-    names: ['spiaggia dei maronti', 'maronti', 'maronti beach', 'strand maronti'],
+    kind: 'beach',
+    names: [
+      'spiaggia dei maronti',
+      'maronti',
+      'maronti beach',
+      'strand maronti',
+      'spiaggia maronti'
+    ],
     lat: 40.702,
     lng: 13.912,
     area: 'Barano'
   },
   {
+    id: 'citara',
+    kind: 'beach',
+    names: [
+      'spiaggia di citara',
+      'spiaggia citara',
+      'citara',
+      'giardini poseidon',
+      'poseidon',
+      'citara beach'
+    ],
+    lat: 40.724,
+    lng: 13.85,
+    area: 'Forio'
+  },
+  {
+    id: 'san_montano',
+    kind: 'beach',
+    names: [
+      'san montano',
+      'baia di san montano',
+      'spiaggia san montano',
+      'negombo',
+      'san montano beach'
+    ],
+    lat: 40.755,
+    lng: 13.875,
+    area: 'Lacco Ameno'
+  },
+  {
+    id: 'cartaromana',
+    kind: 'beach',
+    names: [
+      'cartaromana',
+      'baia di cartaromana',
+      'spiaggia cartaromana',
+      'cartaromana beach'
+    ],
+    lat: 40.7238,
+    lng: 13.9591,
+    area: 'Ischia'
+  },
+  {
+    id: 'sorgeto',
+    kind: 'beach',
+    names: ['sorgeto', 'baia di sorgeto', 'spiaggia sorgeto', 'terme sorgeto'],
+    lat: 40.708,
+    lng: 13.863,
+    area: 'Forio · Panza'
+  },
+  {
+    id: 'chiaia',
+    kind: 'beach',
+    names: ['chiaia', 'spiaggia chiaia', 'chiaia forio', 'spiaggia della chiaia'],
+    lat: 40.738,
+    lng: 13.858,
+    area: 'Forio'
+  },
+  {
+    id: 'san_francesco',
+    kind: 'beach',
+    names: ['san francesco', 'spiaggia san francesco', 'baia san francesco'],
+    lat: 40.742,
+    lng: 13.855,
+    area: 'Forio'
+  },
+  {
+    id: 'cava_isola',
+    kind: 'beach',
+    names: ["cava dell'isola", 'cava isola', 'cava dell isola', 'spiaggia cava'],
+    lat: 40.73,
+    lng: 13.852,
+    area: 'Forio'
+  },
+  {
+    id: 'san_pietro',
+    kind: 'beach',
+    names: ['san pietro', 'spiaggia san pietro', 'spiaggia di san pietro'],
+    lat: 40.743,
+    lng: 13.945,
+    area: 'Ischia'
+  },
+  {
+    id: 'pescatori',
+    kind: 'beach',
+    names: ['spiaggia dei pescatori', 'pescatori', 'spiaggia pescatori'],
+    lat: 40.735,
+    lng: 13.948,
+    area: 'Ischia'
+  },
+  {
+    id: 'fumarole',
+    kind: 'beach',
+    names: ['fumarole', 'spiaggia fumarole', 'le fumarole'],
+    lat: 40.698,
+    lng: 13.9,
+    area: 'Serrara Fontana'
+  },
+  {
+    id: 'scarrupata',
+    kind: 'beach',
+    names: ['scarrupata', 'spiaggia scarrupata'],
+    lat: 40.695,
+    lng: 13.905,
+    area: 'Barano'
+  },
+  // —— LUOGHI ——
+  {
     id: 'porto',
-    names: ['porto', 'ischia porto', 'port', 'hafen', 'harbour', 'harbor', 'molo'],
+    kind: 'place',
+    names: ['porto', 'ischia porto', 'port', 'hafen', 'harbour', 'harbor', 'molo', 'aliscafo'],
     lat: 40.746,
     lng: 13.938,
     area: 'Ischia Porto'
   },
   {
     id: 'forio',
-    names: ['forio', 'forio porto', 'citara', 'poseidon'],
+    kind: 'place',
+    names: ['forio', 'forio porto', 'centro forio'],
     lat: 40.734,
     lng: 13.858,
     area: 'Forio'
   },
   {
     id: 'lacco',
-    names: ['lacco ameno', 'lacco', 'fungo'],
+    kind: 'place',
+    names: ['lacco ameno', 'lacco', 'fungo', 'il fungo'],
     lat: 40.755,
     lng: 13.89,
     area: 'Lacco Ameno'
   },
   {
     id: 'casamicciola',
+    kind: 'place',
     names: ['casamicciola', 'casamicciola terme'],
     lat: 40.749,
     lng: 13.912,
@@ -46,33 +169,41 @@ export const POIS = [
   },
   {
     id: 'aragonese',
-    names: ['castello aragonese', 'aragonese', 'ischia ponte', 'castle'],
+    kind: 'place',
+    names: ['castello aragonese', 'aragonese', 'ischia ponte', 'castle', 'castello'],
     lat: 40.731,
     lng: 13.955,
     area: 'Ischia Ponte'
   },
   {
     id: 'santangelo',
-    names: ['sant angelo', 'sant\'angelo', 'santangelo'],
+    kind: 'place',
+    names: ["sant'angelo", 'sant angelo', 'santangelo', 'borgo sant angelo'],
     lat: 40.699,
     lng: 13.894,
-    area: 'Sant\'Angelo'
+    area: "Sant'Angelo"
   },
   {
-    id: 'citara',
-    names: ['spiaggia citara', 'citara', 'giardini poseidon'],
-    lat: 40.724,
-    lng: 13.85,
-    area: 'Forio'
+    id: 'barano',
+    kind: 'place',
+    names: ['barano', "barano d'ischia"],
+    lat: 40.72,
+    lng: 13.92,
+    area: 'Barano'
   },
   {
     id: 'hotel_generic',
-    names: ['hotel', 'albergo', 'resort'],
+    kind: 'place',
+    names: ['hotel', 'albergo', 'resort', 'alloggio'],
     lat: 40.74,
     lng: 13.92,
     area: 'centro'
   }
 ];
+
+export function beachesOnly() {
+  return POIS.filter((p) => p.kind === 'beach');
+}
 
 function norm(s) {
   return String(s || '')
@@ -87,9 +218,11 @@ function norm(s) {
 export function findPoi(query) {
   const q = norm(query);
   if (!q) return null;
+  // prefer exact-ish beach match
   for (const p of POIS) {
     for (const n of p.names) {
-      if (q.includes(norm(n)) || norm(n).includes(q)) return p;
+      const nn = norm(n);
+      if (q === nn || q.includes(nn) || nn.includes(q)) return p;
     }
   }
   return null;
@@ -124,7 +257,8 @@ export function stopsBetween(fromStop, toStop) {
   if (!list.length || !fromStop || !toStop) return 0;
   const i = list.findIndex((s) => String(s.id) === String(fromStop.id));
   const j = list.findIndex((s) => String(s.id) === String(toStop.id));
-  if (i < 0 || j < 0) return Math.max(1, Math.round(haversineKm(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng) / 0.8));
+  if (i < 0 || j < 0)
+    return Math.max(1, Math.round(haversineKm(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng) / 0.8));
   return Math.max(1, Math.abs(j - i));
 }
 
@@ -143,7 +277,6 @@ export function planJourney(fromLat, fromLng, query) {
     destLng = poi.lng;
     destLabel = poi.names[0];
   } else {
-    // prova match fermata per nome
     const stops = getStops() || [];
     const q = norm(query);
     const stopHit = stops.find((s) => norm(s.nome).includes(q) || q.includes(norm(s.nome)));
@@ -181,7 +314,7 @@ export function planJourney(fromLat, fromLng, query) {
   };
 }
 
-/** Ultimo orario utile verso una zona (usa tabella orari del capolinea più vicino) */
+/** Ultimo orario utile verso una zona */
 export function lastBusToward(query) {
   const poi = findPoi(query);
   const stops = getStops() || [];
@@ -193,7 +326,6 @@ export function lastBusToward(query) {
     targetStop = stops.find((s) => norm(s.nome).includes(q)) || null;
   }
   if (!targetStop) {
-    // fallback area keywords
     const row = findScheduleForStop({ nome: query, lat: 40.73, lng: 13.9 });
     if (!row?.o?.length) return null;
     const last = row.o[row.o.length - 1];
@@ -207,7 +339,6 @@ export function lastBusToward(query) {
 
 export function ticketInfo() {
   return {
-    // Indicativo – non ufficiale EAV; aggiornare con tariffario reale
     fareHint: 'urban',
     buyAt: ['tabacchi', 'rivendite', 'bordo'],
     onBoard: true,
@@ -216,7 +347,6 @@ export function ticketInfo() {
   };
 }
 
-/** Suggerimento bus per arrivare al porto in tempo per traghetti (orari tipici mattina/sera) */
 export function ferryConnectionHint(fromLat, fromLng) {
   const porto = POIS.find((p) => p.id === 'porto');
   if (!porto) return null;
@@ -235,7 +365,7 @@ export function searchPlaces(query) {
   const out = [];
   for (const p of POIS) {
     if (p.names.some((n) => norm(n).includes(q) || q.includes(norm(n)))) {
-      out.push({ type: 'poi', label: p.names[0], poi: p });
+      out.push({ type: 'poi', kind: p.kind || 'place', label: p.names[0], poi: p });
     }
   }
   const stops = getStops() || [];
@@ -244,5 +374,7 @@ export function searchPlaces(query) {
       out.push({ type: 'stop', label: s.nome, stop: s });
     }
   }
-  return out.slice(0, 12);
+  // spiagge prima
+  out.sort((a, b) => (a.kind === 'beach' ? -1 : 0) - (b.kind === 'beach' ? -1 : 0));
+  return out.slice(0, 14);
 }
