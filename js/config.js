@@ -42,5 +42,6 @@ export const STORAGE_KEYS = {
   CONSENSO: 'ischiabus_consenso',
   PREFERRED_STOP: 'ischiabus_preferred_stop',
   NOTIFY_DISTANCE: 'ischiabus_notify_distance',
-  PUSH_SUBSCRIPTION: 'ischiabus_push_sub'
+  PUSH_SUBSCRIPTION: 'ischiabus_push_sub',
+  USER_TYPE: 'ischiabus_user_type'
 };
